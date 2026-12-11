@@ -2,6 +2,7 @@ package app.olauncher.widget
 
 import android.content.Context
 import android.content.pm.LauncherApps
+import android.os.Build
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -140,7 +141,7 @@ class OlauncherHomeAppsWidgetView @JvmOverloads constructor(
         shortcutId: String?,
     ): Boolean {
         val userHandle = getUserHandleFromString(context, userString)
-        if (isShortcut) {
+        if (isShortcut && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
             val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             val query = LauncherApps.ShortcutQuery().apply {
                 setPackage(packageName)

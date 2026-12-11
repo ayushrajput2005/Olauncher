@@ -193,4 +193,27 @@ class WidgetLayoutCalculatorTest {
         assertTrue(resized.colSpan <= 2)
         assertTrue(resized.rowSpan <= 2)
     }
+
+    @Test
+    fun `resize capability flags reflect RESIZE_NONE, HORIZONTAL, VERTICAL, and BOTH`() {
+        val base = HomeWidgetItem(
+            id = "r",
+            type = WidgetType.ANDROID_WIDGET,
+            xFraction = 0f,
+            yFraction = 0f,
+            widthFraction = 0.5f,
+            heightFraction = 0.25f,
+        )
+        val none = base.copy(resizeMode = HomeWidgetItem.RESIZE_NONE_COMPAT)
+        assertFalse(WidgetLayoutCalculator.canResizeHorizontally(none))
+        assertFalse(WidgetLayoutCalculator.canResizeVertically(none))
+
+        val verticalOnly = base.copy(resizeMode = HomeWidgetItem.RESIZE_VERTICAL_COMPAT)
+        assertFalse(WidgetLayoutCalculator.canResizeHorizontally(verticalOnly))
+        assertTrue(WidgetLayoutCalculator.canResizeVertically(verticalOnly))
+
+        val both = base.copy(resizeMode = HomeWidgetItem.RESIZE_BOTH_COMPAT)
+        assertTrue(WidgetLayoutCalculator.canResizeHorizontally(both))
+        assertTrue(WidgetLayoutCalculator.canResizeVertically(both))
+    }
 }

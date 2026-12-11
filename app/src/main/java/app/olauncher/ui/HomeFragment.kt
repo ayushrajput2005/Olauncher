@@ -368,6 +368,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         val canConfigureAndroid = selectedItem?.type == WidgetType.ANDROID_WIDGET &&
             selectedItem.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
             appWidgetManager.getAppWidgetInfo(selectedItem.appWidgetId)?.configure != null
+        binding.btnWidgetAction.text = getString(
+            if (canConfigureAndroid) R.string.widget_reconfigure else R.string.widget_configure
+        )
         binding.btnWidgetAction.isVisible = isEditMode && (
             selectedItem?.type == WidgetType.OLAUNCHER_CLOCK ||
                 selectedItem?.type == WidgetType.OLAUNCHER_HOME_APPS ||
@@ -486,7 +489,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun startWidgetConfigurationIfNeeded(appWidgetId: Int, providerInfo: AppWidgetProviderInfo) {
         val hasConfig = providerInfo.configure != null
-        val isOptional = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+        val isOptional = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             (providerInfo.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
         if (!hasConfig || isOptional) {
             finalizeAndroidWidget(appWidgetId, providerInfo)

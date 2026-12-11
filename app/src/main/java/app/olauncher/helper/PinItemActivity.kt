@@ -21,6 +21,12 @@ class PinItemActivity : AppCompatActivity() {
 
         window.setBackgroundDrawable(null)
 
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            showToast(R.string.pin_action_not_supported)
+            finish()
+            return
+        }
+
         val launcherApps = getSystemService(LauncherApps::class.java)
         val pinItemRequest = launcherApps.getPinItemRequest(intent)
 

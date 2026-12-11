@@ -122,20 +122,30 @@ object FontManager {
         return catalog.firstOrNull { it.id == fontId } ?: catalog.first()
     }
 
-    fun getTypeface(context: Context, fontId: String, bold: Boolean): Typeface {
+    fun getTypeface(
+        context: Context,
+        fontId: String,
+        bold: Boolean,
+        preserveStyleBold: Boolean = false,
+    ): Typeface {
         val font = findById(fontId)
-        val cacheKey = "${font.id}|${if (bold) "b" else "r"}"
+        val effectiveBold = bold || preserveStyleBold
+        val cacheKey = "${font.id}|${if (bold) "1" else "0"}|${if (preserveStyleBold) "1" else "0"}"
         typefaceCache[cacheKey]?.let { return it }
 
         val resolved = if (font.id == DEFAULT_FONT_ID || font.regularResId == 0) {
-            Typeface.create(if (bold) "sans-serif" else "sans-serif-light", Typeface.NORMAL)
+            when {
+                preserveStyleBold -> Typeface.create("sans-serif", Typeface.BOLD)
+                bold -> Typeface.create("sans-serif", Typeface.NORMAL)
+                else -> Typeface.create("sans-serif-light", Typeface.NORMAL)
+            }
         } else {
             val appCtx = context.applicationContext
-            val targetRes = if (bold && font.boldResId != 0) font.boldResId else font.regularResId
+            val targetRes = if (effectiveBold && font.boldResId != 0) font.boldResId else font.regularResId
             val loaded = runCatching { ResourcesCompat.getFont(appCtx, targetRes) }.getOrNull()
             when {
-                loaded == null -> Typeface.create(if (bold) "sans-serif" else "sans-serif-light", Typeface.NORMAL)
-                bold && font.boldResId == 0 -> makeBold(loaded)
+                loaded == null -> Typeface.create("sans-serif", if (preserveStyleBold) Typeface.BOLD else Typeface.NORMAL)
+                effectiveBold && font.boldResId == 0 -> makeBold(loaded)
                 else -> loaded
             }
         }
@@ -172,8 +182,8 @@ object FontManager {
     fun applyFontFromPrefs(root: View?) {
         if (root == null) return
         val prefs = Prefs(root.context)
-        val regular = getTypeface(root.context, prefs.customFontId, prefs.boldFont)
-        val bold = getTypeface(root.context, prefs.customFontId, bold = true)
+        val regular = getTypeface(root.context, prefs.customFontId, prefs.boldFont, preserveStyleBold = false)
+        val bold = getTypeface(root.context, prefs.customFontId, prefs.boldFont, preserveStyleBold = true)
         applyFontToTree(root, regular, bold)
     }
 

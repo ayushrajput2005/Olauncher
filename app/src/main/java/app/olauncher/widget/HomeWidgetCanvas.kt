@@ -430,7 +430,16 @@ class HomeWidgetCanvas @JvmOverloads constructor(
                 gridEnabled = gridEnabled,
                 gridSpec = gridSpec,
             )
+            val prevLp = frame.layoutParams as? LayoutParams
+            val sizeChanged = prevLp == null || prevLp.width != rect.width || prevLp.height != rect.height
             applyFrameRect(frame, rect)
+            if (sizeChanged && item.type == WidgetType.ANDROID_WIDGET) {
+                listener?.onWidgetResized(
+                    item,
+                    (rect.width / density).roundToInt(),
+                    (rect.height / density).roundToInt(),
+                )
+            }
         }
     }
 
