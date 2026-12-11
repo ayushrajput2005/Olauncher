@@ -178,7 +178,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 bars.bottom + 16.dpToPx(),
             )
             (binding.editModeBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.bottomMargin = bars.bottom + 16.dpToPx()
+                lp.topMargin = bars.top + 8.dpToPx()
                 binding.editModeBar.layoutParams = lp
             }
             windowInsets
@@ -413,6 +413,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun showAddWidgetMenu(anchor: View) {
         anchor.showPopupMenu(
+            gravity = Gravity.START,
             configure = { menu ->
                 menu.add(Menu.NONE, 1, 1, R.string.widget_type_clock)
                 menu.add(Menu.NONE, 2, 2, R.string.widget_type_home_apps)
@@ -579,6 +580,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         when (selected.type) {
             WidgetType.OLAUNCHER_CLOCK -> {
                 anchor.showPopupMenu(
+                    gravity = Gravity.START,
                     configure = { menu ->
                         menu.add(Menu.NONE, 1, 1, R.string.widget_clock_app)
                         menu.add(Menu.NONE, 2, 2, R.string.widget_calendar_app)
@@ -605,6 +607,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             WidgetType.OLAUNCHER_HOME_APPS -> {
                 val count = prefs.homeAppsNum.coerceIn(1, 8)
                 anchor.showPopupMenu(
+                    gravity = Gravity.START,
                     configure = { menu ->
                         for (i in 1..count) {
                             val current = prefs.getAppName(i).ifBlank { getString(R.string.widget_home_app_slot, i) }

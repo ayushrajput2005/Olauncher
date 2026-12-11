@@ -114,9 +114,12 @@ class HomeWidgetCanvas @JvmOverloads constructor(
         relayoutAllWidgets()
     }
 
+    private fun contentWidth(): Int = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+    private fun contentHeight(): Int = (height - paddingTop - paddingBottom).coerceAtLeast(0)
+
     fun addWidget(item: HomeWidgetItem) {
-        val w = width
-        val h = height
+        val w = contentWidth()
+        val h = contentHeight()
         val density = resources.displayMetrics.density
         val placed = if (w > 0 && h > 0) {
             val gridSpec = WidgetLayoutCalculator.computeGridSpec(w, h, density)
@@ -270,8 +273,8 @@ class HomeWidgetCanvas @JvmOverloads constructor(
 
     private fun updateDrag(frame: WidgetHostFrame, rawX: Float, rawY: Float) {
         val item = items.firstOrNull { it.id == frame.widgetId } ?: return
-        val canvasW = width
-        val canvasH = height
+        val canvasW = contentWidth()
+        val canvasH = contentHeight()
         if (canvasW <= 0 || canvasH <= 0) return
         val density = resources.displayMetrics.density
         val dx = (rawX - dragStartRawX).roundToInt()
@@ -372,14 +375,16 @@ class HomeWidgetCanvas @JvmOverloads constructor(
         frame.translationX = 0f
         frame.translationY = 0f
 
-        if (idx >= 0 && preview != null && width > 0 && height > 0) {
+        val cw = contentWidth()
+        val ch = contentHeight()
+        if (idx >= 0 && preview != null && cw > 0 && ch > 0) {
             val density = resources.displayMetrics.density
             val isResizing = activeResizeEdge != ResizeEdge.NONE
             val updated = WidgetLayoutCalculator.applyRectToItem(
                 item = items[idx],
                 rect = preview,
-                canvasWidth = width,
-                canvasHeight = height,
+                canvasWidth = cw,
+                canvasHeight = ch,
                 density = density,
                 gridEnabled = gridEnabled,
                 allItems = items,
@@ -388,8 +393,8 @@ class HomeWidgetCanvas @JvmOverloads constructor(
             items[idx] = updated
             val resolved = WidgetLayoutCalculator.resolveRect(
                 item = updated,
-                canvasWidth = width,
-                canvasHeight = height,
+                canvasWidth = cw,
+                canvasHeight = ch,
                 density = density,
                 gridEnabled = gridEnabled,
             )
@@ -415,8 +420,8 @@ class HomeWidgetCanvas @JvmOverloads constructor(
     }
 
     fun relayoutAllWidgets() {
-        val w = width
-        val h = height
+        val w = contentWidth()
+        val h = contentHeight()
         if (w <= 0 || h <= 0) return
         val density = resources.displayMetrics.density
         val gridSpec = WidgetLayoutCalculator.computeGridSpec(w, h, density)
@@ -453,35 +458,39 @@ class HomeWidgetCanvas @JvmOverloads constructor(
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (isEditMode && gridEnabled && width > 0 && height > 0) {
-            val gridSpec = WidgetLayoutCalculator.computeGridSpec(width, height, resources.displayMetrics.density)
-            val cellW = width.toFloat() / gridSpec.columns
-            val cellH = height.toFloat() / gridSpec.rows
+        val cw = contentWidth()
+        val ch = contentHeight()
+        val ox = paddingLeft.toFloat()
+        val oy = paddingTop.toFloat()
+        if (isEditMode && gridEnabled && cw > 0 && ch > 0) {
+            val gridSpec = WidgetLayoutCalculator.computeGridSpec(cw, ch, resources.displayMetrics.density)
+            val cellW = cw.toFloat() / gridSpec.columns
+            val cellH = ch.toFloat() / gridSpec.rows
             for (c in 1 until gridSpec.columns) {
-                val x = c * cellW
-                canvas.drawLine(x, 0f, x, height.toFloat(), gridPaint)
+                val x = ox + c * cellW
+                canvas.drawLine(x, oy, x, oy + ch, gridPaint)
             }
             for (r in 1 until gridSpec.rows) {
-                val y = r * cellH
-                canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
+                val y = oy + r * cellH
+                canvas.drawLine(ox, y, ox + cw, y, gridPaint)
             }
         }
         currentPreviewRect?.let { rect ->
             val radius = 12.dpToPx().toFloat()
             canvas.drawRoundRect(
-                rect.left.toFloat(),
-                rect.top.toFloat(),
-                rect.right.toFloat(),
-                rect.bottom.toFloat(),
+                ox + rect.left.toFloat(),
+                oy + rect.top.toFloat(),
+                ox + rect.right.toFloat(),
+                oy + rect.bottom.toFloat(),
                 radius,
                 radius,
                 previewFillPaint,
             )
             canvas.drawRoundRect(
-                rect.left.toFloat(),
-                rect.top.toFloat(),
-                rect.right.toFloat(),
-                rect.bottom.toFloat(),
+                ox + rect.left.toFloat(),
+                oy + rect.top.toFloat(),
+                ox + rect.right.toFloat(),
+                oy + rect.bottom.toFloat(),
                 radius,
                 radius,
                 previewStrokePaint,

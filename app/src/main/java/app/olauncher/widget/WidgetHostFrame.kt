@@ -69,7 +69,7 @@ class WidgetHostFrame(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val handleHitRadiusPx = 22.dpToPx().toFloat()
     private val handleDrawRadiusPx = 6.dpToPx().toFloat()
-    private val borderInsetPx = 2.dpToPx().toFloat()
+    private val borderInsetPx = 6.dpToPx().toFloat()
 
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -145,8 +145,8 @@ class WidgetHostFrame(
 
     init {
         setWillNotDraw(false)
-        clipChildren = false
-        clipToPadding = false
+        clipChildren = true
+        clipToPadding = true
         val primaryColor = context.getColorFromAttr(R.attr.primaryColor)
         val inverseColor = context.getColorFromAttr(R.attr.primaryInverseColor)
         borderPaint.color = context.getColorFromAttr(R.attr.primaryColorTrans50)
