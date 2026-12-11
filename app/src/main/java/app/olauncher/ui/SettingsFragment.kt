@@ -92,6 +92,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateStatusBar()
         populateDateTime()
         populateSwipeApps()
+        populateHotCorners()
         populateActionHints()
         initClickListeners()
         initObservers()
@@ -123,6 +124,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
             R.id.swipeLeftApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_LEFT_APP)
             R.id.swipeRightApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_RIGHT_APP)
+            R.id.hotCornerLeftApp -> onHotCornerClicked(view, isLeft = true)
+            R.id.hotCornerRightApp -> onHotCornerClicked(view, isLeft = false)
 
             R.id.aboutOlauncher -> {
                 prefs.aboutClicked = true
@@ -158,6 +161,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.appThemeText -> showAppThemeMenu(view, showSystem = true)
             R.id.swipeLeftApp -> toggleSwipeLeft()
             R.id.swipeRightApp -> toggleSwipeRight()
+            R.id.hotCornerLeftApp -> toggleHotCorner(isLeft = true)
+            R.id.hotCornerRightApp -> toggleHotCorner(isLeft = false)
             R.id.toggleLock -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 // Turning the service off needs no disclosure, turning it on does
                 if (isAccessServiceEnabled(requireContext()))
@@ -188,6 +193,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.dateTime.setOnClickListener(this)
         binding.swipeLeftApp.setOnClickListener(this)
         binding.swipeRightApp.setOnClickListener(this)
+        binding.hotCornerLeftApp.setOnClickListener(this)
+        binding.hotCornerRightApp.setOnClickListener(this)
         binding.appThemeText.setOnClickListener(this)
         binding.textSizeValue.setOnClickListener(this)
         binding.boldFont.setOnClickListener(this)
@@ -204,6 +211,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.appThemeText.setOnLongClickListener(this)
         binding.swipeLeftApp.setOnLongClickListener(this)
         binding.swipeRightApp.setOnLongClickListener(this)
+        binding.hotCornerLeftApp.setOnLongClickListener(this)
+        binding.hotCornerRightApp.setOnLongClickListener(this)
         binding.toggleLock.setOnLongClickListener(this)
     }
 
@@ -223,6 +232,9 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         }
         viewModel.updateSwipeApps.observe(viewLifecycleOwner) {
             populateSwipeApps()
+        }
+        viewModel.updateHotCorners.observe(viewLifecycleOwner) {
+            populateHotCorners()
         }
     }
 
@@ -664,6 +676,95 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             binding.swipeLeftApp.setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
         if (!prefs.swipeRightEnabled)
             binding.swipeRightApp.setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
+    }
+
+    private fun populateHotCorners() {
+        populateHotCornerView(
+            textView = binding.hotCornerLeftApp,
+            appName = prefs.hotCornerLeftName,
+            hasPackage = prefs.hotCornerLeftPackage.isNotBlank(),
+            enabled = prefs.hotCornerLeftEnabled,
+        )
+        populateHotCornerView(
+            textView = binding.hotCornerRightApp,
+            appName = prefs.hotCornerRightName,
+            hasPackage = prefs.hotCornerRightPackage.isNotBlank(),
+            enabled = prefs.hotCornerRightEnabled,
+        )
+    }
+
+    private fun populateHotCornerView(
+        textView: android.widget.TextView,
+        appName: String,
+        hasPackage: Boolean,
+        enabled: Boolean,
+    ) {
+        val activeColor = requireContext().getColorFromAttr(R.attr.primaryColor)
+        val dimColor = requireContext().getColorFromAttr(R.attr.primaryColorTrans50)
+        if (!hasPackage || appName.isBlank()) {
+            textView.text = getString(R.string.hot_corner_none)
+            textView.setTextColor(dimColor)
+        } else {
+            textView.text = appName
+            textView.setTextColor(if (enabled) activeColor else dimColor)
+        }
+    }
+
+    private fun onHotCornerClicked(anchor: View, isLeft: Boolean) {
+        val hasAssignment = if (isLeft) prefs.hotCornerLeftPackage.isNotBlank() else prefs.hotCornerRightPackage.isNotBlank()
+        val flag = if (isLeft) Constants.FLAG_SET_HOT_CORNER_LEFT else Constants.FLAG_SET_HOT_CORNER_RIGHT
+        if (!hasAssignment) {
+            openAppPicker(flag)
+            return
+        }
+        val isEnabled = if (isLeft) prefs.hotCornerLeftEnabled else prefs.hotCornerRightEnabled
+        anchor.showPopupMenu(
+            configure = { menu ->
+                menu.add(Menu.NONE, 1, 1, R.string.hot_corner_select_app)
+                menu.add(Menu.NONE, 2, 2, if (isEnabled) R.string.disable else R.string.enable)
+                menu.add(Menu.NONE, 3, 3, R.string.hot_corner_clear)
+            }
+        ) { item ->
+            when (item.itemId) {
+                1 -> openAppPicker(flag)
+                2 -> toggleHotCorner(isLeft)
+                3 -> clearHotCorner(isLeft)
+            }
+        }
+    }
+
+    private fun toggleHotCorner(isLeft: Boolean) {
+        val hasAssignment = if (isLeft) prefs.hotCornerLeftPackage.isNotBlank() else prefs.hotCornerRightPackage.isNotBlank()
+        if (!hasAssignment) {
+            openAppPicker(if (isLeft) Constants.FLAG_SET_HOT_CORNER_LEFT else Constants.FLAG_SET_HOT_CORNER_RIGHT)
+            return
+        }
+        if (isLeft) {
+            prefs.hotCornerLeftEnabled = !prefs.hotCornerLeftEnabled
+            requireContext().showToast(
+                if (prefs.hotCornerLeftEnabled) R.string.hot_corner_enabled else R.string.hot_corner_disabled
+            )
+        } else {
+            prefs.hotCornerRightEnabled = !prefs.hotCornerRightEnabled
+            requireContext().showToast(
+                if (prefs.hotCornerRightEnabled) R.string.hot_corner_enabled else R.string.hot_corner_disabled
+            )
+        }
+        populateHotCorners()
+    }
+
+    private fun clearHotCorner(isLeft: Boolean) {
+        prefs.clearHotCorner(isLeft)
+        populateHotCorners()
+        requireContext().showToast(R.string.hot_corner_cleared)
+    }
+
+    private fun openAppPicker(flag: Int) {
+        viewModel.getAppList(true)
+        findNavController().navigate(
+            R.id.action_settingsFragment_to_appListFragment,
+            bundleOf(Constants.Key.FLAG to flag)
+        )
     }
 
 //    private fun populateDigitalWellbeing() {

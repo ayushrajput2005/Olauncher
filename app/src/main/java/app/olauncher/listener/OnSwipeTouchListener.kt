@@ -27,8 +27,9 @@ internal open class OnSwipeTouchListener(c: Context?) : OnTouchListener {
     private val gestureDetector: GestureDetector
 
     override fun onTouch(view: View, motionEvent: MotionEvent): Boolean {
-        if (motionEvent.action == MotionEvent.ACTION_UP)
+        if (motionEvent.action == MotionEvent.ACTION_UP || motionEvent.action == MotionEvent.ACTION_CANCEL)
             longPressOn = false
+        onTouchEvent(view, motionEvent)
         return gestureDetector.onTouchEvent(motionEvent)
     }
 
@@ -41,12 +42,13 @@ internal open class OnSwipeTouchListener(c: Context?) : OnTouchListener {
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
-//            if (doubleTapOn) {
-//                doubleTapOn = false
-//                onTripleClick()
-//            }
-            onClick()
+            onSingleTapUpEvent(e)
             return super.onSingleTapUp(e)
+        }
+
+        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+            onSingleTapConfirmedEvent(e)
+            return super.onSingleTapConfirmed(e)
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
@@ -105,6 +107,11 @@ internal open class OnSwipeTouchListener(c: Context?) : OnTouchListener {
     open fun onLongClick() {}
     open fun onDoubleClick() {}
     open fun onTripleClick() {}
+    open fun onTouchEvent(view: View, motionEvent: MotionEvent) {}
+    open fun onSingleTapUpEvent(e: MotionEvent) {
+        onClick()
+    }
+    open fun onSingleTapConfirmedEvent(e: MotionEvent) {}
     open fun onClick() {}
 
     init {

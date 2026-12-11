@@ -118,6 +118,22 @@ class Prefs(context: Context) {
     private val SHORTCUT_ID_SWIPE_RIGHT = "SHORTCUT_ID_SWIPE_RIGHT"
     private val IS_SHORTCUT_SWIPE_RIGHT = "IS_SHORTCUT_SWIPE_RIGHT"
 
+    private val HOT_CORNER_LEFT_ENABLED = "HOT_CORNER_LEFT_ENABLED"
+    private val HOT_CORNER_LEFT_NAME = "HOT_CORNER_LEFT_NAME"
+    private val HOT_CORNER_LEFT_PACKAGE = "HOT_CORNER_LEFT_PACKAGE"
+    private val HOT_CORNER_LEFT_CLASS_NAME = "HOT_CORNER_LEFT_CLASS_NAME"
+    private val HOT_CORNER_LEFT_USER = "HOT_CORNER_LEFT_USER"
+    private val HOT_CORNER_LEFT_IS_SHORTCUT = "HOT_CORNER_LEFT_IS_SHORTCUT"
+    private val HOT_CORNER_LEFT_SHORTCUT_ID = "HOT_CORNER_LEFT_SHORTCUT_ID"
+
+    private val HOT_CORNER_RIGHT_ENABLED = "HOT_CORNER_RIGHT_ENABLED"
+    private val HOT_CORNER_RIGHT_NAME = "HOT_CORNER_RIGHT_NAME"
+    private val HOT_CORNER_RIGHT_PACKAGE = "HOT_CORNER_RIGHT_PACKAGE"
+    private val HOT_CORNER_RIGHT_CLASS_NAME = "HOT_CORNER_RIGHT_CLASS_NAME"
+    private val HOT_CORNER_RIGHT_USER = "HOT_CORNER_RIGHT_USER"
+    private val HOT_CORNER_RIGHT_IS_SHORTCUT = "HOT_CORNER_RIGHT_IS_SHORTCUT"
+    private val HOT_CORNER_RIGHT_SHORTCUT_ID = "HOT_CORNER_RIGHT_SHORTCUT_ID"
+
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_FILENAME, 0)
 
     var firstOpen: Boolean
@@ -533,6 +549,82 @@ class Prefs(context: Context) {
         get() = prefs.getBoolean(IS_SHORTCUT_SWIPE_RIGHT, false)
         set(value) = prefs.edit { putBoolean(IS_SHORTCUT_SWIPE_RIGHT, value) }
 
+    var hotCornerLeftEnabled: Boolean
+        get() = prefs.getBoolean(HOT_CORNER_LEFT_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(HOT_CORNER_LEFT_ENABLED, value) }
+
+    var hotCornerLeftName: String
+        get() = prefs.getString(HOT_CORNER_LEFT_NAME, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_LEFT_NAME, value) }
+
+    var hotCornerLeftPackage: String
+        get() = prefs.getString(HOT_CORNER_LEFT_PACKAGE, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_LEFT_PACKAGE, value) }
+
+    var hotCornerLeftClassName: String?
+        get() = prefs.getString(HOT_CORNER_LEFT_CLASS_NAME, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_LEFT_CLASS_NAME, value) }
+
+    var hotCornerLeftUser: String
+        get() = prefs.getString(HOT_CORNER_LEFT_USER, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_LEFT_USER, value) }
+
+    var hotCornerLeftIsShortcut: Boolean
+        get() = prefs.getBoolean(HOT_CORNER_LEFT_IS_SHORTCUT, false)
+        set(value) = prefs.edit { putBoolean(HOT_CORNER_LEFT_IS_SHORTCUT, value) }
+
+    var hotCornerLeftShortcutId: String
+        get() = prefs.getString(HOT_CORNER_LEFT_SHORTCUT_ID, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_LEFT_SHORTCUT_ID, value) }
+
+    var hotCornerRightEnabled: Boolean
+        get() = prefs.getBoolean(HOT_CORNER_RIGHT_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(HOT_CORNER_RIGHT_ENABLED, value) }
+
+    var hotCornerRightName: String
+        get() = prefs.getString(HOT_CORNER_RIGHT_NAME, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_RIGHT_NAME, value) }
+
+    var hotCornerRightPackage: String
+        get() = prefs.getString(HOT_CORNER_RIGHT_PACKAGE, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_RIGHT_PACKAGE, value) }
+
+    var hotCornerRightClassName: String?
+        get() = prefs.getString(HOT_CORNER_RIGHT_CLASS_NAME, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_RIGHT_CLASS_NAME, value) }
+
+    var hotCornerRightUser: String
+        get() = prefs.getString(HOT_CORNER_RIGHT_USER, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_RIGHT_USER, value) }
+
+    var hotCornerRightIsShortcut: Boolean
+        get() = prefs.getBoolean(HOT_CORNER_RIGHT_IS_SHORTCUT, false)
+        set(value) = prefs.edit { putBoolean(HOT_CORNER_RIGHT_IS_SHORTCUT, value) }
+
+    var hotCornerRightShortcutId: String
+        get() = prefs.getString(HOT_CORNER_RIGHT_SHORTCUT_ID, "").toString()
+        set(value) = prefs.edit { putString(HOT_CORNER_RIGHT_SHORTCUT_ID, value) }
+
+    fun clearHotCorner(isLeft: Boolean) {
+        if (isLeft) {
+            hotCornerLeftEnabled = false
+            hotCornerLeftName = ""
+            hotCornerLeftPackage = ""
+            hotCornerLeftClassName = ""
+            hotCornerLeftUser = ""
+            hotCornerLeftIsShortcut = false
+            hotCornerLeftShortcutId = ""
+        } else {
+            hotCornerRightEnabled = false
+            hotCornerRightName = ""
+            hotCornerRightPackage = ""
+            hotCornerRightClassName = ""
+            hotCornerRightUser = ""
+            hotCornerRightIsShortcut = false
+            hotCornerRightShortcutId = ""
+        }
+    }
+
     fun getAppName(location: Int): String {
         return when (location) {
             1 -> prefs.getString(APP_NAME_1, "").toString()
@@ -639,6 +731,8 @@ class Prefs(context: Context) {
         if (screenTimeAppPackage == packageName) screenTimeAppClassName = activityClassName
         if (appPackageSwipeLeft == packageName) appActivityClassNameSwipeLeft = activityClassName
         if (appPackageSwipeRight == packageName) appActivityClassNameRight = activityClassName
+        if (hotCornerLeftPackage == packageName) hotCornerLeftClassName = activityClassName
+        if (hotCornerRightPackage == packageName) hotCornerRightClassName = activityClassName
     }
 
     fun getAppRenameLabel(appPackage: String): String = prefs.getString(appPackage, "").toString()

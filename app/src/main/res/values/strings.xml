@@ -180,4 +180,13 @@
     <string name="invalid_shortcut">Invalid shortcut</string>
     <string name="shortcut_not_found">Shortcut not found</string>
     <string name="unable_to_open_shortcut">Unable to open shortcut</string>
+    <string name="please_select_an_app">Please select an app</string>
+    <string name="bottom_left_corner">Bottom-left corner</string>
+    <string name="bottom_right_corner">Bottom-right corner</string>
+    <string name="hot_corner_none">None</string>
+    <string name="hot_corner_select_app">Select app</string>
+    <string name="hot_corner_clear">Clear</string>
+    <string name="hot_corner_cleared">Hot corner cleared</string>
+    <string name="hot_corner_enabled">Hot corner enabled</string>
+    <string name="hot_corner_disabled">Hot corner disabled</string>
 </resources>

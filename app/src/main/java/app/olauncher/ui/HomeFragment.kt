@@ -10,7 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
@@ -19,6 +21,8 @@ import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.lifecycle.Observer
@@ -30,6 +34,9 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
+import app.olauncher.helper.HotCorner
+import app.olauncher.helper.HotCornerDetector
+import app.olauncher.helper.HotCornerInsets
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
@@ -56,6 +63,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
+    private lateinit var hotCornerDetector: HotCornerDetector
+    private var hotCornerInsets = HotCornerInsets()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeBinding.inflate(inflater, container, false)
@@ -70,6 +79,22 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         } ?: throw Exception("Invalid Activity")
 
         deviceManager = context?.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        hotCornerDetector = HotCornerDetector(
+            zoneWidthPx = 72.dpToPx(),
+            zoneHeightPx = 64.dpToPx(),
+            touchSlopPx = ViewConfiguration.get(requireContext()).scaledTouchSlop,
+        )
+        ViewCompat.setOnApplyWindowInsetsListener(binding.mainLayout) { _, windowInsets ->
+            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            hotCornerInsets = HotCornerInsets(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right,
+                bottom = bars.bottom,
+            )
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(binding.mainLayout)
 
         initObservers()
         setHomeAlignment(prefs.homeAlignment)
@@ -638,29 +663,104 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun textOnLongClick(view: View) = onLongClick(view)
 
+    private fun isHotCornerConfiguredAndEnabled(corner: HotCorner): Boolean {
+        return when (corner) {
+            HotCorner.BOTTOM_LEFT -> prefs.hotCornerLeftEnabled && prefs.hotCornerLeftPackage.isNotBlank()
+            HotCorner.BOTTOM_RIGHT -> prefs.hotCornerRightEnabled && prefs.hotCornerRightPackage.isNotBlank()
+        }
+    }
+
+    private fun openHotCornerApp(corner: HotCorner) {
+        when (corner) {
+            HotCorner.BOTTOM_LEFT -> {
+                if (!prefs.hotCornerLeftEnabled || prefs.hotCornerLeftPackage.isBlank()) return
+                launchAppOrShortcut(
+                    appName = prefs.hotCornerLeftName.ifBlank { prefs.hotCornerLeftPackage },
+                    packageName = prefs.hotCornerLeftPackage,
+                    activityClassName = prefs.hotCornerLeftClassName,
+                    shortcutId = prefs.hotCornerLeftShortcutId,
+                    isShortcut = prefs.hotCornerLeftIsShortcut,
+                    userString = prefs.hotCornerLeftUser,
+                )
+            }
+
+            HotCorner.BOTTOM_RIGHT -> {
+                if (!prefs.hotCornerRightEnabled || prefs.hotCornerRightPackage.isBlank()) return
+                launchAppOrShortcut(
+                    appName = prefs.hotCornerRightName.ifBlank { prefs.hotCornerRightPackage },
+                    packageName = prefs.hotCornerRightPackage,
+                    activityClassName = prefs.hotCornerRightClassName,
+                    shortcutId = prefs.hotCornerRightShortcutId,
+                    isShortcut = prefs.hotCornerRightIsShortcut,
+                    userString = prefs.hotCornerRightUser,
+                )
+            }
+        }
+    }
+
     private fun getSwipeGestureListener(context: Context): View.OnTouchListener {
         return object : OnSwipeTouchListener(context) {
+            private var pendingHotCornerForConfirmedTap: HotCorner? = null
+
+            override fun onTouchEvent(view: View, motionEvent: MotionEvent) {
+                when (motionEvent.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        pendingHotCornerForConfirmedTap = null
+                        hotCornerDetector.onTouchDown(
+                            motionEvent.x,
+                            motionEvent.y,
+                            view.width,
+                            view.height,
+                            hotCornerInsets,
+                        )
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        hotCornerDetector.onTouchMove(
+                            motionEvent.x,
+                            motionEvent.y,
+                            motionEvent.pointerCount,
+                        )
+                    }
+
+                    MotionEvent.ACTION_CANCEL -> {
+                        pendingHotCornerForConfirmedTap = null
+                        hotCornerDetector.onTouchCancel()
+                    }
+                }
+            }
+
             override fun onSwipeLeft() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onSwipeLeft()
                 openSwipeLeftApp()
             }
 
             override fun onSwipeRight() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onSwipeRight()
                 openSwipeRightApp()
             }
 
             override fun onSwipeUp() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onSwipeUp()
                 showAppList(Constants.FLAG_LAUNCH_APP)
             }
 
             override fun onSwipeDown() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onSwipeDown()
                 expandNotificationDrawer(requireContext())
             }
 
             override fun onLongClick() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onLongClick()
                 try {
                     findNavController().navigate(R.id.action_mainFragment_to_settingsFragment)
@@ -671,12 +771,41 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
 
             override fun onDoubleClick() {
+                pendingHotCornerForConfirmedTap = null
+                hotCornerDetector.onTouchCancel()
                 super.onDoubleClick()
                 if (!prefs.lockModeOn) return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     binding.lock.performClick()
                 else
                     lockPhone()
+            }
+
+            override fun onSingleTapUpEvent(e: MotionEvent) {
+                val root = _binding?.mainLayout ?: return
+                val corner = hotCornerDetector.resolveTap(
+                    e.x,
+                    e.y,
+                    root.width,
+                    root.height,
+                    hotCornerInsets,
+                )
+                if (corner != null && isHotCornerConfiguredAndEnabled(corner)) {
+                    if (prefs.lockModeOn) {
+                        pendingHotCornerForConfirmedTap = corner
+                    } else {
+                        openHotCornerApp(corner)
+                    }
+                    return
+                }
+                pendingHotCornerForConfirmedTap = null
+                onClick()
+            }
+
+            override fun onSingleTapConfirmedEvent(e: MotionEvent) {
+                val corner = pendingHotCornerForConfirmedTap ?: return
+                pendingHotCornerForConfirmedTap = null
+                openHotCornerApp(corner)
             }
 
             override fun onClick() {

@@ -48,6 +48,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val refreshHome = MutableLiveData<Boolean>()
     val toggleDateTime = MutableLiveData<Unit>()
     val updateSwipeApps = MutableLiveData<Any>()
+    val updateHotCorners = MutableLiveData<Any>()
     val appList = MutableLiveData<List<AppModel>?>()
     val hiddenApps = MutableLiveData<List<AppModel>?>()
     val isOlauncherDefault = MutableLiveData<Boolean>()
@@ -102,6 +103,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             Constants.FLAG_SET_CLOCK_APP -> saveClockApp(appModel)
             Constants.FLAG_SET_CALENDAR_APP -> saveCalendarApp(appModel)
             Constants.FLAG_SET_SCREEN_TIME_APP -> saveScreenTimeApp(appModel)
+            Constants.FLAG_SET_HOT_CORNER_LEFT -> saveHotCornerApp(appModel, isLeft = true)
+            Constants.FLAG_SET_HOT_CORNER_RIGHT -> saveHotCornerApp(appModel, isLeft = false)
         }
     }
 
@@ -346,6 +349,52 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.screenTimeAppUser = appModel.user.toString()
             prefs.screenTimeAppClassName = appModel.activityClassName
         }
+    }
+
+    private fun saveHotCornerApp(appModel: AppModel, isLeft: Boolean) {
+        when (appModel) {
+            is AppModel.PrivateSpaceHeader -> return
+            is AppModel.App -> {
+                if (isLeft) {
+                    prefs.hotCornerLeftEnabled = true
+                    prefs.hotCornerLeftName = appModel.appLabel
+                    prefs.hotCornerLeftPackage = appModel.appPackage
+                    prefs.hotCornerLeftUser = appModel.user.toString()
+                    prefs.hotCornerLeftClassName = appModel.activityClassName
+                    prefs.hotCornerLeftIsShortcut = false
+                    prefs.hotCornerLeftShortcutId = ""
+                } else {
+                    prefs.hotCornerRightEnabled = true
+                    prefs.hotCornerRightName = appModel.appLabel
+                    prefs.hotCornerRightPackage = appModel.appPackage
+                    prefs.hotCornerRightUser = appModel.user.toString()
+                    prefs.hotCornerRightClassName = appModel.activityClassName
+                    prefs.hotCornerRightIsShortcut = false
+                    prefs.hotCornerRightShortcutId = ""
+                }
+            }
+
+            is AppModel.PinnedShortcut -> {
+                if (isLeft) {
+                    prefs.hotCornerLeftEnabled = true
+                    prefs.hotCornerLeftName = appModel.appLabel
+                    prefs.hotCornerLeftPackage = appModel.appPackage
+                    prefs.hotCornerLeftUser = appModel.user.toString()
+                    prefs.hotCornerLeftClassName = null
+                    prefs.hotCornerLeftIsShortcut = true
+                    prefs.hotCornerLeftShortcutId = appModel.shortcutId
+                } else {
+                    prefs.hotCornerRightEnabled = true
+                    prefs.hotCornerRightName = appModel.appLabel
+                    prefs.hotCornerRightPackage = appModel.appPackage
+                    prefs.hotCornerRightUser = appModel.user.toString()
+                    prefs.hotCornerRightClassName = null
+                    prefs.hotCornerRightIsShortcut = true
+                    prefs.hotCornerRightShortcutId = appModel.shortcutId
+                }
+            }
+        }
+        updateHotCorners.postValue(Unit)
     }
 
     fun firstOpen(value: Boolean) {
