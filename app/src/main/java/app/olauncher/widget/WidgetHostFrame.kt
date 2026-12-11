@@ -19,6 +19,10 @@ import kotlin.math.abs
 
 enum class ResizeEdge {
     NONE,
+    LEFT,
+    TOP,
+    RIGHT,
+    BOTTOM,
     TOP_LEFT,
     TOP_RIGHT,
     BOTTOM_LEFT,
@@ -270,13 +274,29 @@ class WidgetHostFrame(
         val w = width.toFloat()
         val h = height.toFloat()
         val r = handleHitRadiusPx
-        return when {
-            localX <= r && localY <= r -> ResizeEdge.TOP_LEFT
-            localX >= w - r && localY <= r -> ResizeEdge.TOP_RIGHT
-            localX <= r && localY >= h - r -> ResizeEdge.BOTTOM_LEFT
-            localX >= w - r && localY >= h - r -> ResizeEdge.BOTTOM_RIGHT
-            else -> ResizeEdge.NONE
+        if (allowHorizontalResize && allowVerticalResize) {
+            when {
+                localX <= r && localY <= r -> return ResizeEdge.TOP_LEFT
+                localX >= w - r && localY <= r -> return ResizeEdge.TOP_RIGHT
+                localX <= r && localY >= h - r -> return ResizeEdge.BOTTOM_LEFT
+                localX >= w - r && localY >= h - r -> return ResizeEdge.BOTTOM_RIGHT
+            }
         }
+        if (allowHorizontalResize) {
+            val midY = h / 2f
+            if (abs(localY - midY) <= r) {
+                if (localX <= r) return ResizeEdge.LEFT
+                if (localX >= w - r) return ResizeEdge.RIGHT
+            }
+        }
+        if (allowVerticalResize) {
+            val midX = w / 2f
+            if (abs(localX - midX) <= r) {
+                if (localY <= r) return ResizeEdge.TOP
+                if (localY >= h - r) return ResizeEdge.BOTTOM
+            }
+        }
+        return ResizeEdge.NONE
     }
 
     private fun cancelPendingLongPress() {
@@ -317,13 +337,22 @@ class WidgetHostFrame(
         )
 
         if (isSelectedInEdit && (allowHorizontalResize || allowVerticalResize)) {
-            val corners = arrayOf(
-                rectF.left to rectF.top,
-                rectF.right to rectF.top,
-                rectF.left to rectF.bottom,
-                rectF.right to rectF.bottom,
-            )
-            for ((cx, cy) in corners) {
+            val handles = mutableListOf<Pair<Float, Float>>()
+            if (allowHorizontalResize && allowVerticalResize) {
+                handles.add(rectF.left to rectF.top)
+                handles.add(rectF.right to rectF.top)
+                handles.add(rectF.left to rectF.bottom)
+                handles.add(rectF.right to rectF.bottom)
+            }
+            if (allowHorizontalResize) {
+                handles.add(rectF.left to rectF.centerY())
+                handles.add(rectF.right to rectF.centerY())
+            }
+            if (allowVerticalResize) {
+                handles.add(rectF.centerX() to rectF.top)
+                handles.add(rectF.centerX() to rectF.bottom)
+            }
+            for ((cx, cy) in handles) {
                 canvas.drawCircle(cx, cy, handleDrawRadiusPx, handleFillPaint)
                 canvas.drawCircle(cx, cy, handleDrawRadiusPx, handleStrokePaint)
             }

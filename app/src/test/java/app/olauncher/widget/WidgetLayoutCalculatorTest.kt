@@ -119,4 +119,78 @@ class WidgetLayoutCalculatorTest {
         assertNotNull(placement)
         assertEquals(7, placement.row)
     }
+
+    @Test
+    fun `grid resize overlapping another widget does not teleport widget`() {
+        val topWidget = HomeWidgetItem(
+            id = "top",
+            type = WidgetType.OLAUNCHER_CLOCK,
+            xFraction = 0f,
+            yFraction = 0f,
+            widthFraction = 1f,
+            heightFraction = 0.25f,
+            col = 0,
+            row = 0,
+            colSpan = 4,
+            rowSpan = 2,
+        )
+        val bottomWidget = HomeWidgetItem(
+            id = "bottom",
+            type = WidgetType.OLAUNCHER_HOME_APPS,
+            xFraction = 0f,
+            yFraction = 0.25f,
+            widthFraction = 1f,
+            heightFraction = 0.25f,
+            col = 0,
+            row = 2,
+            colSpan = 4,
+            rowSpan = 2,
+        )
+        // Attempt to resize bottomWidget upward into topWidget's rows
+        val resized = WidgetLayoutCalculator.applyRectToItem(
+            item = bottomWidget,
+            rect = PixelRect(0, 0, 1080, 1000),
+            canvasWidth = 1080,
+            canvasHeight = 2000,
+            density = 3.0f,
+            gridEnabled = true,
+            allItems = listOf(topWidget, bottomWidget),
+            isResizing = true,
+        )
+        assertEquals(bottomWidget.row, resized.row)
+        assertEquals(bottomWidget.rowSpan, resized.rowSpan)
+    }
+
+    @Test
+    fun `grid mode enforces maxResizeWidthDp and maxResizeHeightDp`() {
+        val constrained = HomeWidgetItem(
+            id = "c",
+            type = WidgetType.ANDROID_WIDGET,
+            xFraction = 0f,
+            yFraction = 0f,
+            widthFraction = 0.5f,
+            heightFraction = 0.25f,
+            col = 0,
+            row = 0,
+            colSpan = 2,
+            rowSpan = 2,
+            minResizeWidthDp = 90,
+            minResizeHeightDp = 80,
+            maxResizeWidthDp = 180,
+            maxResizeHeightDp = 180,
+        )
+        // Canvas 1080x2000 at 3.0 density => 360dp x 666dp => 4 cols (90dp each) x 7 rows (~95dp each)
+        val resized = WidgetLayoutCalculator.applyRectToItem(
+            item = constrained,
+            rect = PixelRect(0, 0, 1080, 2000),
+            canvasWidth = 1080,
+            canvasHeight = 2000,
+            density = 3.0f,
+            gridEnabled = true,
+            allItems = listOf(constrained),
+            isResizing = true,
+        )
+        assertTrue(resized.colSpan <= 2)
+        assertTrue(resized.rowSpan <= 2)
+    }
 }

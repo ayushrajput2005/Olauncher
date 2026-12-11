@@ -288,6 +288,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
             computeResizedCandidate(item, dx, dy, canvasW, canvasH, density)
         }
 
+        val isResizing = activeResizeEdge != ResizeEdge.NONE
         val updatedItem = WidgetLayoutCalculator.applyRectToItem(
             item = item,
             rect = candidate,
@@ -296,6 +297,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
             density = density,
             gridEnabled = gridEnabled,
             allItems = items,
+            isResizing = isResizing,
         )
         val preview = WidgetLayoutCalculator.resolveRect(
             item = updatedItem,
@@ -340,24 +342,24 @@ class HomeWidgetCanvas @JvmOverloads constructor(
 
         if (allowH) {
             when (activeResizeEdge) {
-                ResizeEdge.TOP_LEFT, ResizeEdge.BOTTOM_LEFT -> {
+                ResizeEdge.LEFT, ResizeEdge.TOP_LEFT, ResizeEdge.BOTTOM_LEFT -> {
                     l = (dragStartRect.left + dx).coerceIn((r - maxW).coerceAtLeast(0), r - minW)
                 }
-                ResizeEdge.TOP_RIGHT, ResizeEdge.BOTTOM_RIGHT -> {
+                ResizeEdge.RIGHT, ResizeEdge.TOP_RIGHT, ResizeEdge.BOTTOM_RIGHT -> {
                     r = (dragStartRect.right + dx).coerceIn(l + minW, (l + maxW).coerceAtMost(canvasW))
                 }
-                ResizeEdge.NONE -> Unit
+                else -> Unit
             }
         }
         if (allowV) {
             when (activeResizeEdge) {
-                ResizeEdge.TOP_LEFT, ResizeEdge.TOP_RIGHT -> {
+                ResizeEdge.TOP, ResizeEdge.TOP_LEFT, ResizeEdge.TOP_RIGHT -> {
                     t = (dragStartRect.top + dy).coerceIn((b - maxH).coerceAtLeast(0), b - minH)
                 }
-                ResizeEdge.BOTTOM_LEFT, ResizeEdge.BOTTOM_RIGHT -> {
+                ResizeEdge.BOTTOM, ResizeEdge.BOTTOM_LEFT, ResizeEdge.BOTTOM_RIGHT -> {
                     b = (dragStartRect.bottom + dy).coerceIn(t + minH, (t + maxH).coerceAtMost(canvasH))
                 }
-                ResizeEdge.NONE -> Unit
+                else -> Unit
             }
         }
         return PixelRect(l, t, r, b)
@@ -372,6 +374,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
 
         if (idx >= 0 && preview != null && width > 0 && height > 0) {
             val density = resources.displayMetrics.density
+            val isResizing = activeResizeEdge != ResizeEdge.NONE
             val updated = WidgetLayoutCalculator.applyRectToItem(
                 item = items[idx],
                 rect = preview,
@@ -380,6 +383,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
                 density = density,
                 gridEnabled = gridEnabled,
                 allItems = items,
+                isResizing = isResizing,
             )
             items[idx] = updated
             val resolved = WidgetLayoutCalculator.resolveRect(

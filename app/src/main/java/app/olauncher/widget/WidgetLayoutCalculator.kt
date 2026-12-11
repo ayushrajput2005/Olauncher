@@ -181,12 +181,16 @@ object WidgetLayoutCalculator {
         gridSpec: GridSpec,
         minColSpan: Int = 1,
         minRowSpan: Int = 1,
+        maxColSpan: Int = gridSpec.columns,
+        maxRowSpan: Int = gridSpec.rows,
     ): GridBounds {
         if (canvasWidth <= 0 || canvasHeight <= 0) return GridBounds(0, 0, minColSpan, minRowSpan)
         val cellW = canvasWidth.toFloat() / gridSpec.columns
         val cellH = canvasHeight.toFloat() / gridSpec.rows
-        val spanC = (rect.width / cellW).roundToInt().coerceIn(minColSpan, gridSpec.columns)
-        val spanR = (rect.height / cellH).roundToInt().coerceIn(minRowSpan, gridSpec.rows)
+        val effectiveMaxC = maxColSpan.coerceIn(minColSpan, gridSpec.columns)
+        val effectiveMaxR = maxRowSpan.coerceIn(minRowSpan, gridSpec.rows)
+        val spanC = (rect.width / cellW).roundToInt().coerceIn(minColSpan, effectiveMaxC)
+        val spanR = (rect.height / cellH).roundToInt().coerceIn(minRowSpan, effectiveMaxR)
         val col = (rect.left / cellW).roundToInt().coerceIn(0, (gridSpec.columns - spanC).coerceAtLeast(0))
         val row = (rect.top / cellH).roundToInt().coerceIn(0, (gridSpec.rows - spanR).coerceAtLeast(0))
         return GridBounds(col = col, row = row, colSpan = spanC, rowSpan = spanR)
@@ -202,6 +206,18 @@ object WidgetLayoutCalculator {
         if (canvasHeight <= 0) return 1
         val cellH = canvasHeight.toFloat() / gridSpec.rows
         return kotlin.math.ceil(minHeightPx(item, density) / cellH).toInt().coerceIn(1, gridSpec.rows)
+    }
+
+    fun maxColSpan(item: HomeWidgetItem, canvasWidth: Int, density: Float, gridSpec: GridSpec): Int {
+        if (canvasWidth <= 0) return gridSpec.columns
+        val cellW = canvasWidth.toFloat() / gridSpec.columns
+        return floor(maxWidthPx(item, canvasWidth, density) / cellW).toInt().coerceIn(1, gridSpec.columns)
+    }
+
+    fun maxRowSpan(item: HomeWidgetItem, canvasHeight: Int, density: Float, gridSpec: GridSpec): Int {
+        if (canvasHeight <= 0) return gridSpec.rows
+        val cellH = canvasHeight.toFloat() / gridSpec.rows
+        return floor(maxHeightPx(item, canvasHeight, density) / cellH).toInt().coerceIn(1, gridSpec.rows)
     }
 
     fun clampFreeRect(
@@ -270,14 +286,21 @@ object WidgetLayoutCalculator {
         density: Float,
         gridEnabled: Boolean,
         allItems: List<HomeWidgetItem>,
+        isResizing: Boolean = false,
     ): HomeWidgetItem {
         if (canvasWidth <= 0 || canvasHeight <= 0) return item
         val gridSpec = computeGridSpec(canvasWidth, canvasHeight, density)
         if (gridEnabled) {
             val minC = minColSpan(item, canvasWidth, density, gridSpec)
             val minR = minRowSpan(item, canvasHeight, density, gridSpec)
-            val snapped = snapRectToGrid(rect, canvasWidth, canvasHeight, gridSpec, minC, minR)
-            val valid = findNearestAvailableGridBounds(snapped, item.id, allItems, gridSpec) ?: return item
+            val maxC = maxColSpan(item, canvasWidth, density, gridSpec).coerceAtLeast(minC)
+            val maxR = maxRowSpan(item, canvasHeight, density, gridSpec).coerceAtLeast(minR)
+            val snapped = snapRectToGrid(rect, canvasWidth, canvasHeight, gridSpec, minC, minR, maxC, maxR)
+            val valid = if (isResizing) {
+                if (hasGridCollision(snapped, item.id, allItems)) return item else snapped
+            } else {
+                findNearestAvailableGridBounds(snapped, item.id, allItems, gridSpec) ?: return item
+            }
             val cellW = 1f / gridSpec.columns
             val cellH = 1f / gridSpec.rows
             return item.copy(
