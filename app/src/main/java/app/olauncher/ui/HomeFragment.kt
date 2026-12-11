@@ -3,20 +3,19 @@ package app.olauncher.ui
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.LauncherApps
 import android.content.res.Configuration
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.Menu
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
-import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
@@ -42,29 +41,42 @@ import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
 import app.olauncher.helper.getChangedAppTheme
 import app.olauncher.helper.getUserHandleFromString
-import app.olauncher.helper.isPackageInstalled
+import app.olauncher.helper.isSystemApp
 import app.olauncher.helper.openAlarmApp
+import app.olauncher.helper.openAppInfo
 import app.olauncher.helper.openCalendar
 import app.olauncher.helper.openCameraApp
 import app.olauncher.helper.openDialerApp
 import app.olauncher.helper.setPlainWallpaperByTheme
+import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showToast
+import app.olauncher.helper.uninstall
 import app.olauncher.listener.OnSwipeTouchListener
-import app.olauncher.listener.ViewSwipeTouchListener
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import app.olauncher.widget.HomeWidgetCanvas
+import app.olauncher.widget.HomeWidgetItem
+import app.olauncher.widget.OlauncherAppListWidgetView
+import app.olauncher.widget.OlauncherClockWidgetView
+import app.olauncher.widget.OlauncherHomeAppsWidgetView
+import app.olauncher.widget.WidgetStorage
+import app.olauncher.widget.WidgetType
+import java.util.UUID
 
 class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
     private lateinit var prefs: Prefs
     private lateinit var viewModel: MainViewModel
     private lateinit var deviceManager: DevicePolicyManager
+    private lateinit var widgetStorage: WidgetStorage
 
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     private lateinit var hotCornerDetector: HotCornerDetector
     private var hotCornerInsets = HotCornerInsets()
+
+    private var cachedApps: List<AppModel> = emptyList()
+    private var cachedPrivateSpaceAvailable: Boolean = false
+    private var cachedPrivateSpaceLocked: Boolean = true
+    private var cachedPrivateSpaceApps: List<AppModel> = emptyList()
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeBinding.inflate(inflater, container, false)
@@ -74,6 +86,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         prefs = Prefs(requireContext())
+        widgetStorage = WidgetStorage(requireContext())
         viewModel = activity?.run {
             ViewModelProvider(this)[MainViewModel::class.java]
         } ?: throw Exception("Invalid Activity")
@@ -84,6 +97,24 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             zoneHeightPx = 64.dpToPx(),
             touchSlopPx = ViewConfiguration.get(requireContext()).scaledTouchSlop,
         )
+
+        setupWidgetCanvas()
+        applyWindowInsets()
+        initObservers()
+        initSwipeTouchListener()
+        initClickListeners()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
+        populateHomeScreen(false)
+        viewModel.isOlauncherDefault()
+        if (prefs.showStatusBar) showStatusBar()
+        else hideStatusBar()
+    }
+
+    private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainLayout) { _, windowInsets ->
             val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             hotCornerInsets = HotCornerInsets(
@@ -92,42 +123,282 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 right = bars.right,
                 bottom = bars.bottom,
             )
+            binding.widgetCanvas.setPadding(
+                bars.left + 8.dpToPx(),
+                bars.top + 16.dpToPx(),
+                bars.right + 8.dpToPx(),
+                bars.bottom + 16.dpToPx(),
+            )
+            (binding.editModeBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = bars.bottom + 16.dpToPx()
+                binding.editModeBar.layoutParams = lp
+            }
             windowInsets
         }
         ViewCompat.requestApplyInsets(binding.mainLayout)
-
-        initObservers()
-        setHomeAlignment(prefs.homeAlignment)
-        initSwipeTouchListener()
-        initClickListeners()
     }
 
-    override fun onResume() {
-        super.onResume()
-        populateHomeScreen(false)
-        viewModel.isOlauncherDefault()
-        if (prefs.showStatusBar) showStatusBar()
-        else hideStatusBar()
+    private fun setupWidgetCanvas() {
+        binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
+        binding.widgetCanvas.setListener(object : HomeWidgetCanvas.Listener {
+            override fun onEditModeChanged(isEditMode: Boolean, selectedItem: HomeWidgetItem?) {
+                if (viewModel.isWidgetEditMode.value != isEditMode) {
+                    viewModel.isWidgetEditMode.value = isEditMode
+                }
+                updateEditModeUi(isEditMode, selectedItem)
+            }
+
+            override fun onWidgetsChanged(items: List<HomeWidgetItem>) {
+                widgetStorage.saveWidgets(items)
+            }
+
+            override fun onWidgetResized(item: HomeWidgetItem, widthDp: Int, heightDp: Int) {
+                // Native AppWidgetHostView resize handling added with Android widgets support
+            }
+
+            override fun onCreateWidgetView(item: HomeWidgetItem): View {
+                return createWidgetView(item)
+            }
+
+            override fun onUnconsumedSwipeLeft() = openSwipeLeftApp()
+            override fun onUnconsumedSwipeRight() = openSwipeRightApp()
+            override fun onUnconsumedSwipeUp() = showAppList(Constants.FLAG_LAUNCH_APP)
+            override fun onUnconsumedSwipeDown() = expandNotificationDrawer(requireContext())
+            override fun onUnconsumedDoubleTap() = performScreenLock()
+        })
+        binding.widgetCanvas.setWidgets(widgetStorage.loadOrInitializeWidgets())
+    }
+
+    private fun createWidgetView(item: HomeWidgetItem): View {
+        return when (item.type) {
+            WidgetType.OLAUNCHER_CLOCK -> OlauncherClockWidgetView(requireContext()).apply {
+                setListener(object : OlauncherClockWidgetView.Listener {
+                    override fun onClockClicked() = openClockApp()
+                    override fun onDateClicked() = openCalendarApp()
+                    override fun onSwipeLeft() = openSwipeLeftApp()
+                    override fun onSwipeRight() = openSwipeRightApp()
+                    override fun onSwipeUp() = showAppList(Constants.FLAG_LAUNCH_APP)
+                    override fun onSwipeDown() = expandNotificationDrawer(requireContext())
+                })
+                bind(prefs, binding.widgetCanvas.isWidgetEditMode())
+            }
+
+            WidgetType.OLAUNCHER_HOME_APPS -> OlauncherHomeAppsWidgetView(requireContext()).apply {
+                setListener(object : OlauncherHomeAppsWidgetView.Listener {
+                    override fun onHomeAppClicked(location: Int) = homeAppClicked(location)
+                    override fun onHomeAppEditRequested(location: Int) {
+                        val hasApp = prefs.getAppName(location).isNotEmpty()
+                        showAppList(location, hasApp, true)
+                    }
+
+                    override fun onSwipeLeft() = openSwipeLeftApp()
+                    override fun onSwipeRight() = openSwipeRightApp()
+                    override fun onSwipeUp() = showAppList(Constants.FLAG_LAUNCH_APP)
+                    override fun onSwipeDown() = expandNotificationDrawer(requireContext())
+                })
+                setEditMode(binding.widgetCanvas.isWidgetEditMode())
+                bind(prefs, false)
+            }
+
+            WidgetType.OLAUNCHER_APP_LIST -> OlauncherAppListWidgetView(requireContext()).apply {
+                setListener(
+                    object : OlauncherAppListWidgetView.Listener {
+                        override fun onAppLaunchRequested(appModel: AppModel) {
+                            viewModel.selectedApp(appModel, Constants.FLAG_LAUNCH_APP)
+                        }
+
+                        override fun onAppInfoRequested(appModel: AppModel) {
+                            openAppInfo(requireContext(), appModel.user, appModel.appPackage)
+                        }
+
+                        override fun onAppDeleteRequested(appModel: AppModel) {
+                            when (appModel) {
+                                is AppModel.PrivateSpaceHeader -> Unit
+                                is AppModel.PinnedShortcut -> Unit
+                                is AppModel.App -> {
+                                    if (appModel.user != Process.myUserHandle()) {
+                                        openAppInfo(requireContext(), appModel.user, appModel.appPackage)
+                                    } else if (requireContext().isSystemApp(appModel.appPackage, appModel.user)) {
+                                        requireContext().showToast(getString(R.string.system_app_cannot_delete))
+                                        openAppInfo(requireContext(), appModel.user, appModel.appPackage)
+                                    } else {
+                                        requireContext().uninstall(appModel.appPackage)
+                                    }
+                                }
+                            }
+                            viewModel.getAppList()
+                        }
+
+                        override fun onAppHideRequested(appModel: AppModel) {
+                            if (appModel is AppModel.PinnedShortcut) {
+                                requireContext().showToast("Hiding pinned shortcuts is not supported")
+                                return
+                            }
+                            val newSet = prefs.hiddenApps.toMutableSet()
+                            newSet.add(appModel.appPackage + "|" + appModel.user.toString())
+                            prefs.hiddenApps = newSet
+                            viewModel.getAppList()
+                            viewModel.getHiddenApps()
+                        }
+
+                        override fun onAppRenameRequested(appModel: AppModel, newName: String) {
+                            val identifier = when (appModel) {
+                                is AppModel.PinnedShortcut -> appModel.identity
+                                is AppModel.App -> appModel.appPackage
+                                else -> return
+                            }
+                            prefs.setAppRenameLabel(identifier, newName)
+                            viewModel.getAppList()
+                        }
+
+                        override fun onPrivateSpaceToggleRequested() {
+                            viewModel.togglePrivateSpaceLock()
+                        }
+
+                        override fun onPrivateSpaceSettingsRequested() {
+                            viewModel.openPrivateSpaceSettings()
+                        }
+                    },
+                    prefs,
+                )
+                setEditMode(binding.widgetCanvas.isWidgetEditMode())
+                updateApps(
+                    prefs = prefs,
+                    apps = cachedApps,
+                    privateSpaceAvailable = cachedPrivateSpaceAvailable,
+                    privateSpaceLocked = cachedPrivateSpaceLocked,
+                    privateSpaceApps = cachedPrivateSpaceApps,
+                )
+            }
+
+            WidgetType.ANDROID_WIDGET -> View(requireContext())
+        }
+    }
+
+    private fun updateEditModeUi(isEditMode: Boolean, selectedItem: HomeWidgetItem?) {
+        binding.editModeBar.isVisible = isEditMode
+        binding.btnToggleGrid.text = getString(
+            if (prefs.widgetGridEnabled) R.string.widget_grid_on else R.string.widget_grid_off
+        )
+        binding.btnRemoveWidget.isVisible = isEditMode && selectedItem != null
+        binding.btnWidgetAction.isVisible = isEditMode && (
+            selectedItem?.type == WidgetType.OLAUNCHER_CLOCK ||
+                selectedItem?.type == WidgetType.OLAUNCHER_HOME_APPS
+            )
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_CLOCK).forEach { view ->
+            (view as? OlauncherClockWidgetView)?.bind(prefs, isEditMode)
+        }
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_HOME_APPS).forEach { view ->
+            (view as? OlauncherHomeAppsWidgetView)?.setEditMode(isEditMode)
+        }
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_APP_LIST).forEach { view ->
+            (view as? OlauncherAppListWidgetView)?.setEditMode(isEditMode)
+        }
     }
 
     override fun onClick(view: View) {
         when (view.id) {
             R.id.lock -> {}
-            // Home button for recents feature disabled
-            // R.id.recents -> {}
-            R.id.clock -> openClockApp()
-            R.id.date -> openCalendarApp()
             R.id.setDefaultLauncher -> viewModel.resetLauncherLiveData.call()
             R.id.tvScreenTime -> openScreenTimeDigitalWellbeing()
+            R.id.btnDoneEdit -> binding.widgetCanvas.exitEditMode()
+            R.id.btnToggleGrid -> {
+                prefs.widgetGridEnabled = !prefs.widgetGridEnabled
+                binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
+                binding.btnToggleGrid.text = getString(
+                    if (prefs.widgetGridEnabled) R.string.widget_grid_on else R.string.widget_grid_off
+                )
+            }
+            R.id.btnRemoveWidget -> {
+                binding.widgetCanvas.removeSelectedWidget()
+            }
+            R.id.btnAddWidget -> showAddWidgetMenu(view)
+            R.id.btnWidgetAction -> showSelectedWidgetConfigMenu(view)
+        }
+    }
 
-            else -> {
-                try { // Launch app
-                    val appLocation = view.tag.toString().toInt()
-                    homeAppClicked(appLocation)
-                } catch (e: Exception) {
-                    e.printStackTrace()
+    private fun showAddWidgetMenu(anchor: View) {
+        anchor.showPopupMenu(
+            configure = { menu ->
+                menu.add(Menu.NONE, 1, 1, R.string.widget_type_clock)
+                menu.add(Menu.NONE, 2, 2, R.string.widget_type_home_apps)
+                menu.add(Menu.NONE, 3, 3, R.string.widget_type_app_list)
+                menu.add(Menu.NONE, 4, 4, R.string.widget_reset_layout)
+            }
+        ) { item ->
+            when (item.itemId) {
+                1 -> addOlauncherWidget(WidgetType.OLAUNCHER_CLOCK, colSpan = 4, rowSpan = 2, label = getString(R.string.widget_type_clock))
+                2 -> addOlauncherWidget(WidgetType.OLAUNCHER_HOME_APPS, colSpan = 4, rowSpan = 4, label = getString(R.string.widget_type_home_apps))
+                3 -> addOlauncherWidget(WidgetType.OLAUNCHER_APP_LIST, colSpan = 4, rowSpan = 5, label = getString(R.string.widget_type_app_list))
+                4 -> {
+                    val defaults = widgetStorage.resetToDefault()
+                    binding.widgetCanvas.setWidgets(defaults)
+                    binding.widgetCanvas.enterEditMode(defaults.firstOrNull()?.id)
                 }
             }
+        }
+    }
+
+    private fun addOlauncherWidget(type: WidgetType, colSpan: Int, rowSpan: Int, label: String) {
+        val item = HomeWidgetItem(
+            id = UUID.randomUUID().toString(),
+            type = type,
+            xFraction = 0.04f,
+            yFraction = 0.08f,
+            widthFraction = 0.92f,
+            heightFraction = 0.35f,
+            colSpan = colSpan,
+            rowSpan = rowSpan,
+            label = label,
+        )
+        binding.widgetCanvas.addWidget(item)
+    }
+
+    private fun showSelectedWidgetConfigMenu(anchor: View) {
+        val selected = binding.widgetCanvas.getSelectedItem() ?: return
+        when (selected.type) {
+            WidgetType.OLAUNCHER_CLOCK -> {
+                anchor.showPopupMenu(
+                    configure = { menu ->
+                        menu.add(Menu.NONE, 1, 1, R.string.widget_clock_app)
+                        menu.add(Menu.NONE, 2, 2, R.string.widget_calendar_app)
+                    }
+                ) { menuItem ->
+                    when (menuItem.itemId) {
+                        1 -> {
+                            prefs.clockAppPackage = ""
+                            prefs.clockAppClassName = ""
+                            prefs.clockAppUser = ""
+                            showAppList(Constants.FLAG_SET_CLOCK_APP)
+                        }
+
+                        2 -> {
+                            prefs.calendarAppPackage = ""
+                            prefs.calendarAppClassName = ""
+                            prefs.calendarAppUser = ""
+                            showAppList(Constants.FLAG_SET_CALENDAR_APP)
+                        }
+                    }
+                }
+            }
+
+            WidgetType.OLAUNCHER_HOME_APPS -> {
+                val count = prefs.homeAppsNum.coerceIn(1, 8)
+                anchor.showPopupMenu(
+                    configure = { menu ->
+                        for (i in 1..count) {
+                            val current = prefs.getAppName(i).ifBlank { getString(R.string.widget_home_app_slot, i) }
+                            menu.add(Menu.NONE, i, i, current)
+                        }
+                    }
+                ) { menuItem ->
+                    val slot = menuItem.itemId
+                    val hasName = prefs.getAppName(slot).isNotEmpty()
+                    showAppList(slot, hasName, true)
+                }
+            }
+
+            else -> Unit
         }
     }
 
@@ -157,28 +428,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     override fun onLongClick(view: View): Boolean {
         when (view.id) {
-            R.id.homeApp1 -> showAppList(Constants.FLAG_SET_HOME_APP_1, prefs.appName1.isNotEmpty(), true)
-            R.id.homeApp2 -> showAppList(Constants.FLAG_SET_HOME_APP_2, prefs.appName2.isNotEmpty(), true)
-            R.id.homeApp3 -> showAppList(Constants.FLAG_SET_HOME_APP_3, prefs.appName3.isNotEmpty(), true)
-            R.id.homeApp4 -> showAppList(Constants.FLAG_SET_HOME_APP_4, prefs.appName4.isNotEmpty(), true)
-            R.id.homeApp5 -> showAppList(Constants.FLAG_SET_HOME_APP_5, prefs.appName5.isNotEmpty(), true)
-            R.id.homeApp6 -> showAppList(Constants.FLAG_SET_HOME_APP_6, prefs.appName6.isNotEmpty(), true)
-            R.id.homeApp7 -> showAppList(Constants.FLAG_SET_HOME_APP_7, prefs.appName7.isNotEmpty(), true)
-            R.id.homeApp8 -> showAppList(Constants.FLAG_SET_HOME_APP_8, prefs.appName8.isNotEmpty(), true)
-            R.id.clock -> {
-                showAppList(Constants.FLAG_SET_CLOCK_APP)
-                prefs.clockAppPackage = ""
-                prefs.clockAppClassName = ""
-                prefs.clockAppUser = ""
-            }
-
-            R.id.date -> {
-                showAppList(Constants.FLAG_SET_CALENDAR_APP)
-                prefs.calendarAppPackage = ""
-                prefs.calendarAppClassName = ""
-                prefs.calendarAppUser = ""
-            }
-
             R.id.tvScreenTime -> {
                 showAppList(Constants.FLAG_SET_SCREEN_TIME_APP)
                 prefs.screenTimeAppPackage = ""
@@ -228,87 +477,75 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.screenTimeValue.observe(viewLifecycleOwner) {
             it?.let { binding.tvScreenTime.text = it }
         }
-        // Home button for recents feature disabled
-        // viewModel.showRecentApps.observe(viewLifecycleOwner) {
-        //     binding.recents.performClick()
-        // }
+        viewModel.isWidgetEditMode.observe(viewLifecycleOwner) { editMode ->
+            if (!editMode && binding.widgetCanvas.isWidgetEditMode()) {
+                binding.widgetCanvas.exitEditMode()
+            }
+        }
+        viewModel.openWidgetEditMode.observe(viewLifecycleOwner) {
+            binding.widgetCanvas.enterEditMode()
+        }
+        viewModel.appList.observe(viewLifecycleOwner) { apps ->
+            cachedApps = apps ?: emptyList()
+            refreshAppListWidgets()
+        }
+        viewModel.privateSpaceAvailable.observe(viewLifecycleOwner) { available ->
+            cachedPrivateSpaceAvailable = available
+            refreshAppListWidgets()
+        }
+        viewModel.privateSpaceLocked.observe(viewLifecycleOwner) { locked ->
+            cachedPrivateSpaceLocked = locked
+            refreshAppListWidgets()
+        }
+        viewModel.privateSpaceApps.observe(viewLifecycleOwner) { apps ->
+            cachedPrivateSpaceApps = apps ?: emptyList()
+            refreshAppListWidgets()
+        }
+    }
+
+    private fun refreshAppListWidgets() {
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_APP_LIST).forEach { view ->
+            (view as? OlauncherAppListWidgetView)?.updateApps(
+                prefs = prefs,
+                apps = cachedApps,
+                privateSpaceAvailable = cachedPrivateSpaceAvailable,
+                privateSpaceLocked = cachedPrivateSpaceLocked,
+                privateSpaceApps = cachedPrivateSpaceApps,
+            )
+        }
     }
 
     private fun initSwipeTouchListener() {
-        val context = requireContext()
-        binding.mainLayout.setOnTouchListener(getSwipeGestureListener(context))
-        binding.homeApp1.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp1))
-        binding.homeApp2.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp2))
-        binding.homeApp3.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp3))
-        binding.homeApp4.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp4))
-        binding.homeApp5.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp5))
-        binding.homeApp6.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp6))
-        binding.homeApp7.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp7))
-        binding.homeApp8.setOnTouchListener(getViewSwipeTouchListener(context, binding.homeApp8))
+        binding.mainLayout.setOnTouchListener(getSwipeGestureListener(requireContext()))
     }
 
     private fun initClickListeners() {
         binding.lock.setOnClickListener(this)
-        // Home button for recents feature disabled
-        // binding.recents.setOnClickListener(this)
-        binding.clock.setOnClickListener(this)
-        binding.date.setOnClickListener(this)
-        binding.clock.setOnLongClickListener(this)
-        binding.date.setOnLongClickListener(this)
         binding.setDefaultLauncher.setOnClickListener(this)
         binding.setDefaultLauncher.setOnLongClickListener(this)
         binding.tvScreenTime.setOnClickListener(this)
         binding.tvScreenTime.setOnLongClickListener(this)
-
-        // These fire only on d-pad/keyboard events; touch is consumed by ViewSwipeTouchListener
-        binding.homeApp1.setOnClickListener(this)
-        binding.homeApp2.setOnClickListener(this)
-        binding.homeApp3.setOnClickListener(this)
-        binding.homeApp4.setOnClickListener(this)
-        binding.homeApp5.setOnClickListener(this)
-        binding.homeApp6.setOnClickListener(this)
-        binding.homeApp7.setOnClickListener(this)
-        binding.homeApp8.setOnClickListener(this)
-        binding.homeApp1.setOnLongClickListener(this)
-        binding.homeApp2.setOnLongClickListener(this)
-        binding.homeApp3.setOnLongClickListener(this)
-        binding.homeApp4.setOnLongClickListener(this)
-        binding.homeApp5.setOnLongClickListener(this)
-        binding.homeApp6.setOnLongClickListener(this)
-        binding.homeApp7.setOnLongClickListener(this)
-        binding.homeApp8.setOnLongClickListener(this)
+        binding.btnAddWidget.setOnClickListener(this)
+        binding.btnToggleGrid.setOnClickListener(this)
+        binding.btnWidgetAction.setOnClickListener(this)
+        binding.btnRemoveWidget.setOnClickListener(this)
+        binding.btnDoneEdit.setOnClickListener(this)
     }
 
     private fun setHomeAlignment(horizontalGravity: Int = prefs.homeAlignment) {
-        val verticalGravity = if (prefs.homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
-        binding.homeAppsLayout.gravity = horizontalGravity or verticalGravity
-        binding.dateTimeLayout.gravity = horizontalGravity
-        binding.homeApp1.gravity = horizontalGravity
-        binding.homeApp2.gravity = horizontalGravity
-        binding.homeApp3.gravity = horizontalGravity
-        binding.homeApp4.gravity = horizontalGravity
-        binding.homeApp5.gravity = horizontalGravity
-        binding.homeApp6.gravity = horizontalGravity
-        binding.homeApp7.gravity = horizontalGravity
-        binding.homeApp8.gravity = horizontalGravity
+        prefs.homeAlignment = horizontalGravity
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_CLOCK).forEach { view ->
+            (view as? OlauncherClockWidgetView)?.bind(prefs, binding.widgetCanvas.isWidgetEditMode())
+        }
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_HOME_APPS).forEach { view ->
+            (view as? OlauncherHomeAppsWidgetView)?.updateAlignment(prefs)
+        }
     }
 
     private fun populateDateTime() {
-        binding.dateTimeLayout.isVisible = prefs.dateTimeVisibility != Constants.DateTime.OFF
-        binding.clock.isVisible = Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
-        binding.date.isVisible = Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
-
-//        var dateText = SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
-        val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
-        var dateText = dateFormat.format(Date())
-
-        if (!prefs.showStatusBar) {
-            val battery = (requireContext().getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-                .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-            if (battery > 0)
-                dateText = getString(R.string.day_battery, dateText, battery)
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_CLOCK).forEach { view ->
+            (view as? OlauncherClockWidgetView)?.bind(prefs, binding.widgetCanvas.isWidgetEditMode())
         }
-        binding.date.text = dateText.replace(".,", ",")
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
@@ -339,126 +576,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     private fun populateHomeScreen(appCountUpdated: Boolean) {
-        if (appCountUpdated) hideHomeApps()
         populateDateTime()
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             populateScreenTime()
-
-        val homeAppsNum = prefs.homeAppsNum
-        if (homeAppsNum == 0) return
-
-        binding.homeApp1.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp1, prefs.appName1, prefs.appPackage1, prefs.appUser1, prefs.isShortcut1, prefs.shortcutId1)) {
-            prefs.appName1 = ""
-            prefs.appPackage1 = ""
+        binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_HOME_APPS).forEach { view ->
+            (view as? OlauncherHomeAppsWidgetView)?.bind(prefs, appCountUpdated)
         }
-        if (homeAppsNum == 1) return
-
-        binding.homeApp2.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp2, prefs.appName2, prefs.appPackage2, prefs.appUser2, prefs.isShortcut2, prefs.shortcutId2)) {
-            prefs.appName2 = ""
-            prefs.appPackage2 = ""
-        }
-        if (homeAppsNum == 2) return
-
-        binding.homeApp3.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp3, prefs.appName3, prefs.appPackage3, prefs.appUser3, prefs.isShortcut3, prefs.shortcutId3)) {
-            prefs.appName3 = ""
-            prefs.appPackage3 = ""
-        }
-        if (homeAppsNum == 3) return
-
-        binding.homeApp4.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp4, prefs.appName4, prefs.appPackage4, prefs.appUser4, prefs.isShortcut4, prefs.shortcutId4)) {
-            prefs.appName4 = ""
-            prefs.appPackage4 = ""
-        }
-        if (homeAppsNum == 4) return
-
-        binding.homeApp5.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp5, prefs.appName5, prefs.appPackage5, prefs.appUser5, prefs.isShortcut5, prefs.shortcutId5)) {
-            prefs.appName5 = ""
-            prefs.appPackage5 = ""
-        }
-        if (homeAppsNum == 5) return
-
-        binding.homeApp6.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp6, prefs.appName6, prefs.appPackage6, prefs.appUser6, prefs.isShortcut6, prefs.shortcutId6)) {
-            prefs.appName6 = ""
-            prefs.appPackage6 = ""
-        }
-        if (homeAppsNum == 6) return
-
-        binding.homeApp7.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp7, prefs.appName7, prefs.appPackage7, prefs.appUser7, prefs.isShortcut7, prefs.shortcutId7)) {
-            prefs.appName7 = ""
-            prefs.appPackage7 = ""
-        }
-        if (homeAppsNum == 7) return
-
-        binding.homeApp8.visibility = View.VISIBLE
-        if (!setHomeAppText(binding.homeApp8, prefs.appName8, prefs.appPackage8, prefs.appUser8, prefs.isShortcut8, prefs.shortcutId8)) {
-            prefs.appName8 = ""
-            prefs.appPackage8 = ""
-        }
-    }
-
-    private fun setHomeAppText(
-        textView: TextView,
-        appName: String,
-        packageName: String,
-        userString: String,
-        isShortcut: Boolean,
-        shortcutId: String?,
-    ): Boolean {
-        // Get user handle for the app/shortcut
-        val userHandle = getUserHandleFromString(requireContext(), userString)
-
-        // If it's a shortcut, verify it still exists
-        if (isShortcut) {
-            val launcherApps = requireContext().getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-
-            // Query for the specific shortcut
-            val query = LauncherApps.ShortcutQuery().apply {
-                setPackage(packageName)
-                setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-            }
-
-            try {
-                val shortcuts = launcherApps.getShortcuts(query, userHandle)
-                // Check if our shortcut still exists
-                if (shortcuts?.any { it.id == shortcutId } == true) {
-                    textView.text = appName
-                    return true
-                }
-                textView.text = ""
-                return false
-            } catch (e: Exception) {
-                e.printStackTrace()
-                textView.text = ""
-                return false
-            }
-        }
-
-        // Regular app check
-        if (isPackageInstalled(requireContext(), packageName, userString)) {
-            textView.text = appName
-            return true
-        }
-        textView.text = ""
-        return false
-    }
-
-    private fun hideHomeApps() {
-        binding.homeApp1.visibility = View.GONE
-        binding.homeApp2.visibility = View.GONE
-        binding.homeApp3.visibility = View.GONE
-        binding.homeApp4.visibility = View.GONE
-        binding.homeApp5.visibility = View.GONE
-        binding.homeApp6.visibility = View.GONE
-        binding.homeApp7.visibility = View.GONE
-        binding.homeApp8.visibility = View.GONE
     }
 
     private fun launchAppOrShortcut(
@@ -580,6 +703,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         }
     }
 
+    private fun performScreenLock() {
+        if (!prefs.lockModeOn) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            binding.lock.performClick()
+        else
+            lockPhone()
+    }
+
     private fun lockPhone() {
         requireActivity().runOnUiThread {
             try {
@@ -659,10 +790,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun showLongPressToast() = requireContext().showToast(getString(R.string.long_press_to_select_app))
 
-    private fun textOnClick(view: View) = onClick(view)
-
-    private fun textOnLongClick(view: View) = onLongClick(view)
-
     private fun isHotCornerConfiguredAndEnabled(corner: HotCorner): Boolean {
         return when (corner) {
             HotCorner.BOTTOM_LEFT -> prefs.hotCornerLeftEnabled && prefs.hotCornerLeftPackage.isNotBlank()
@@ -703,6 +830,11 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             private var pendingHotCornerForConfirmedTap: HotCorner? = null
 
             override fun onTouchEvent(view: View, motionEvent: MotionEvent) {
+                if (binding.widgetCanvas.isWidgetEditMode()) {
+                    pendingHotCornerForConfirmedTap = null
+                    hotCornerDetector.onTouchCancel()
+                    return
+                }
                 when (motionEvent.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         pendingHotCornerForConfirmedTap = null
@@ -734,34 +866,35 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onSwipeLeft()
-                openSwipeLeftApp()
+                if (!binding.widgetCanvas.isWidgetEditMode()) openSwipeLeftApp()
             }
 
             override fun onSwipeRight() {
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onSwipeRight()
-                openSwipeRightApp()
+                if (!binding.widgetCanvas.isWidgetEditMode()) openSwipeRightApp()
             }
 
             override fun onSwipeUp() {
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onSwipeUp()
-                showAppList(Constants.FLAG_LAUNCH_APP)
+                if (!binding.widgetCanvas.isWidgetEditMode()) showAppList(Constants.FLAG_LAUNCH_APP)
             }
 
             override fun onSwipeDown() {
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onSwipeDown()
-                expandNotificationDrawer(requireContext())
+                if (!binding.widgetCanvas.isWidgetEditMode()) expandNotificationDrawer(requireContext())
             }
 
             override fun onLongClick() {
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onLongClick()
+                if (binding.widgetCanvas.isWidgetEditMode()) return
                 try {
                     findNavController().navigate(R.id.action_mainFragment_to_settingsFragment)
                     viewModel.firstOpen(false)
@@ -774,14 +907,15 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 pendingHotCornerForConfirmedTap = null
                 hotCornerDetector.onTouchCancel()
                 super.onDoubleClick()
-                if (!prefs.lockModeOn) return
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                    binding.lock.performClick()
-                else
-                    lockPhone()
+                if (!binding.widgetCanvas.isWidgetEditMode()) performScreenLock()
             }
 
             override fun onSingleTapUpEvent(e: MotionEvent) {
+                if (binding.widgetCanvas.isWidgetEditMode()) {
+                    pendingHotCornerForConfirmedTap = null
+                    binding.widgetCanvas.exitEditMode()
+                    return
+                }
                 val root = _binding?.mainLayout ?: return
                 val corner = hotCornerDetector.resolveTap(
                     e.x,
@@ -811,40 +945,6 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             override fun onClick() {
                 super.onClick()
                 viewModel.checkForMessages.call()
-            }
-        }
-    }
-
-    private fun getViewSwipeTouchListener(context: Context, view: View): View.OnTouchListener {
-        return object : ViewSwipeTouchListener(context, view) {
-            override fun onSwipeLeft() {
-                super.onSwipeLeft()
-                openSwipeLeftApp()
-            }
-
-            override fun onSwipeRight() {
-                super.onSwipeRight()
-                openSwipeRightApp()
-            }
-
-            override fun onSwipeUp() {
-                super.onSwipeUp()
-                showAppList(Constants.FLAG_LAUNCH_APP)
-            }
-
-            override fun onSwipeDown() {
-                super.onSwipeDown()
-                expandNotificationDrawer(requireContext())
-            }
-
-            override fun onLongClick(view: View) {
-                super.onLongClick(view)
-                textOnLongClick(view)
-            }
-
-            override fun onClick(view: View) {
-                super.onClick(view)
-                textOnClick(view)
             }
         }
     }

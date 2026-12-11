@@ -88,9 +88,13 @@ class MainActivity : AppCompatActivity() {
 
         val onBackPressedCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                // Back never leaves the home screen; elsewhere it pops the nav stack
-                if (navController.currentDestination?.id != R.id.mainFragment)
+                if (navController.currentDestination?.id == R.id.mainFragment) {
+                    if (viewModel.isWidgetEditMode.value == true) {
+                        viewModel.isWidgetEditMode.value = false
+                    }
+                } else {
                     navController.popBackStack()
+                }
             }
         }
         onBackPressedDispatcher.addCallback(this, onBackPressedCallback)
@@ -345,6 +349,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling) return
+        viewModel.isWidgetEditMode.value = false
         messageDialog?.dismiss()
         if (navController.currentDestination?.id != R.id.mainFragment)
             navController.popBackStack(R.id.mainFragment, false)

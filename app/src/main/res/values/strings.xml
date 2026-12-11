@@ -189,4 +189,20 @@
     <string name="hot_corner_cleared">Hot corner cleared</string>
     <string name="hot_corner_enabled">Hot corner enabled</string>
     <string name="hot_corner_disabled">Hot corner disabled</string>
+    <string name="edit_home_widgets">Edit home widgets</string>
+    <string name="widget_grid">Widget grid</string>
+    <string name="widget_add">Add widget</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_configure">Configure</string>
+    <string name="widget_grid_on">Grid: On</string>
+    <string name="widget_grid_off">Grid: Off</string>
+    <string name="widget_type_clock">Olauncher Clock</string>
+    <string name="widget_type_home_apps">Olauncher Home Apps</string>
+    <string name="widget_type_app_list">Olauncher App List</string>
+    <string name="widget_reset_layout">Reset default layout</string>
+    <string name="widget_clock_app">Clock app</string>
+    <string name="widget_calendar_app">Calendar app</string>
+    <string name="widget_clock_hidden">Clock hidden in settings</string>
+    <string name="search_apps_hint">Search apps…</string>
+    <string name="widget_home_app_slot">Home app %1$d</string>
 </resources>

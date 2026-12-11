@@ -91,6 +91,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateAlignment()
         populateStatusBar()
         populateDateTime()
+        populateWidgetGrid()
         populateSwipeApps()
         populateHotCorners()
         populateActionHints()
@@ -118,6 +119,11 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.alignment -> showAlignmentMenu(view)
             R.id.statusBar -> toggleStatusBar()
             R.id.dateTime -> showDateTimeMenu(view)
+            R.id.widgetGridToggle -> toggleWidgetGrid()
+            R.id.editHomeWidgets -> {
+                viewModel.openWidgetEditMode.call()
+                findNavController().popBackStack(R.id.mainFragment, false)
+            }
             R.id.appThemeText -> showAppThemeMenu(view, showSystem = false)
             R.id.textSizeValue -> showTextSizeDialog()
             R.id.boldFont -> toggleBoldFont()
@@ -191,6 +197,8 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.alignment.setOnClickListener(this)
         binding.statusBar.setOnClickListener(this)
         binding.dateTime.setOnClickListener(this)
+        binding.widgetGridToggle.setOnClickListener(this)
+        binding.editHomeWidgets.setOnClickListener(this)
         binding.swipeLeftApp.setOnClickListener(this)
         binding.swipeRightApp.setOnClickListener(this)
         binding.hotCornerLeftApp.setOnClickListener(this)
@@ -381,6 +389,15 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 else -> R.string.off
             }
         )
+    }
+
+    private fun toggleWidgetGrid() {
+        prefs.widgetGridEnabled = !prefs.widgetGridEnabled
+        populateWidgetGrid()
+    }
+
+    private fun populateWidgetGrid() {
+        binding.widgetGridToggle.text = getString(if (prefs.widgetGridEnabled) R.string.on else R.string.off)
     }
 
     private fun showHiddenApps() {
