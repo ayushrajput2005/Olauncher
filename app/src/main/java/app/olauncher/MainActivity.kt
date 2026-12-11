@@ -418,6 +418,10 @@ class MainActivity : AppCompatActivity() {
                 if (resultCode == Activity.RESULT_OK)
                     resetLauncherViaFakeActivity()
             }
+
+            Constants.REQUEST_CODE_CONFIGURE_WIDGET -> {
+                viewModel.widgetConfigureResult.postValue(resultCode)
+            }
         }
     }
 }

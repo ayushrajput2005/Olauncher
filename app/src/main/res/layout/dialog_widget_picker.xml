@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="8dp">
+
+    <androidx.appcompat.widget.AppCompatEditText
+        android:id="@+id/widgetPickerSearch"
+        style="@style/TextSmall"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/rounded_rect_shade_color"
+        android:hint="@string/search_widgets_hint"
+        android:imeOptions="actionSearch"
+        android:inputType="textCapSentences|textNoSuggestions"
+        android:maxLines="1"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:textColor="?attr/primaryColor"
+        android:textColorHint="?attr/primaryColorTrans50" />
+
+    <TextView
+        android:id="@+id/widgetPickerEmpty"
+        style="@style/TextSmall"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingVertical="24dp"
+        android:text="@string/no_widgets_found"
+        android:textColor="?attr/primaryColorTrans50"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/widgetPickerRecycler"
+        android:layout_width="match_parent"
+        android:layout_height="360dp"
+        android:overScrollMode="never" />
+
+</LinearLayout>

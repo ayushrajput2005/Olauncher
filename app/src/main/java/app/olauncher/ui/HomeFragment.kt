@@ -1,6 +1,10 @@
 package app.olauncher.ui
 
+import android.app.Activity
 import android.app.admin.DevicePolicyManager
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -16,7 +20,9 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
@@ -26,6 +32,7 @@ import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.lifecycle.Observer
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import app.olauncher.MainViewModel
 import app.olauncher.R
@@ -36,10 +43,12 @@ import app.olauncher.databinding.FragmentHomeBinding
 import app.olauncher.helper.HotCorner
 import app.olauncher.helper.HotCornerDetector
 import app.olauncher.helper.HotCornerInsets
+import app.olauncher.helper.OlDialog
 import app.olauncher.helper.appUsagePermissionGranted
 import app.olauncher.helper.dpToPx
 import app.olauncher.helper.expandNotificationDrawer
 import app.olauncher.helper.getChangedAppTheme
+import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.getUserHandleFromString
 import app.olauncher.helper.isSystemApp
 import app.olauncher.helper.openAlarmApp
@@ -55,11 +64,16 @@ import app.olauncher.listener.OnSwipeTouchListener
 import app.olauncher.widget.HomeWidgetCanvas
 import app.olauncher.widget.HomeWidgetItem
 import app.olauncher.widget.OlauncherAppListWidgetView
+import app.olauncher.widget.OlauncherAppWidgetHost
 import app.olauncher.widget.OlauncherClockWidgetView
 import app.olauncher.widget.OlauncherHomeAppsWidgetView
+import app.olauncher.widget.WidgetLayoutCalculator
+import app.olauncher.widget.WidgetPickerDialog
+import app.olauncher.widget.WidgetProviderMetaResolver
 import app.olauncher.widget.WidgetStorage
 import app.olauncher.widget.WidgetType
 import java.util.UUID
+import kotlin.math.roundToInt
 
 class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListener {
 
@@ -67,16 +81,31 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private lateinit var viewModel: MainViewModel
     private lateinit var deviceManager: DevicePolicyManager
     private lateinit var widgetStorage: WidgetStorage
+    private lateinit var appWidgetManager: AppWidgetManager
+    private lateinit var appWidgetHost: OlauncherAppWidgetHost
 
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     private lateinit var hotCornerDetector: HotCornerDetector
     private var hotCornerInsets = HotCornerInsets()
+    private var widgetPickerDialog: OlDialog? = null
 
     private var cachedApps: List<AppModel> = emptyList()
     private var cachedPrivateSpaceAvailable: Boolean = false
     private var cachedPrivateSpaceLocked: Boolean = true
     private var cachedPrivateSpaceApps: List<AppModel> = emptyList()
+
+    private val bindWidgetLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val widgetId = viewModel.pendingAppWidgetId
+        val provider = viewModel.pendingWidgetProvider
+        if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
+            startWidgetConfigurationIfNeeded(widgetId, provider)
+        } else {
+            cleanupPendingWidget()
+        }
+    }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         _binding = FragmentHomeBinding.inflate(inflater, container, false)
@@ -92,6 +121,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         } ?: throw Exception("Invalid Activity")
 
         deviceManager = context?.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        widgetStorage = WidgetStorage(requireContext())
+        appWidgetManager = AppWidgetManager.getInstance(requireContext().applicationContext)
+        appWidgetHost = OlauncherAppWidgetHost(requireActivity())
         hotCornerDetector = HotCornerDetector(
             zoneWidthPx = 72.dpToPx(),
             zoneHeightPx = 64.dpToPx(),
@@ -105,13 +137,27 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         initClickListeners()
     }
 
+    override fun onStart() {
+        super.onStart()
+        runCatching { appWidgetHost.startListening() }
+    }
+
     override fun onResume() {
         super.onResume()
+        val persisted = widgetStorage.loadOrInitializeWidgets()
+        if (persisted != binding.widgetCanvas.getItems()) {
+            binding.widgetCanvas.setWidgets(persisted)
+        }
         binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
         populateHomeScreen(false)
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
+    }
+
+    override fun onStop() {
+        runCatching { appWidgetHost.stopListening() }
+        super.onStop()
     }
 
     private fun applyWindowInsets() {
@@ -153,7 +199,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
 
             override fun onWidgetResized(item: HomeWidgetItem, widthDp: Int, heightDp: Int) {
-                // Native AppWidgetHostView resize handling added with Android widgets support
+                if (item.type == WidgetType.ANDROID_WIDGET) {
+                    val hostView = binding.widgetCanvas.getWidgetView(item.id) as? AppWidgetHostView
+                    if (hostView != null) {
+                        WidgetProviderMetaResolver.applySizeOptions(hostView, widthDp, heightDp)
+                    }
+                }
             }
 
             override fun onCreateWidgetView(item: HomeWidgetItem): View {
@@ -271,7 +322,35 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 )
             }
 
-            WidgetType.ANDROID_WIDGET -> View(requireContext())
+            WidgetType.ANDROID_WIDGET -> createAndroidWidgetView(item)
+        }
+    }
+
+    private fun createAndroidWidgetView(item: HomeWidgetItem): View {
+        val info = if (item.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            runCatching { appWidgetManager.getAppWidgetInfo(item.appWidgetId) }.getOrNull()
+        } else {
+            null
+        }
+        if (info == null) {
+            return TextView(requireContext()).apply {
+                text = getString(R.string.widget_unavailable)
+                gravity = Gravity.CENTER
+                setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
+                setBackgroundResource(R.drawable.rounded_rect_shade_color)
+                setPadding(12.dpToPx())
+            }
+        }
+        return appWidgetHost.createView(requireActivity(), item.appWidgetId, info).apply {
+            setAppWidget(item.appWidgetId, info)
+            post {
+                val density = resources.displayMetrics.density
+                val wDp = (width / density).roundToInt()
+                val hDp = (height / density).roundToInt()
+                if (wDp > 0 && hDp > 0) {
+                    WidgetProviderMetaResolver.applySizeOptions(this, wDp, hDp)
+                }
+            }
         }
     }
 
@@ -281,9 +360,13 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             if (prefs.widgetGridEnabled) R.string.widget_grid_on else R.string.widget_grid_off
         )
         binding.btnRemoveWidget.isVisible = isEditMode && selectedItem != null
+        val canConfigureAndroid = selectedItem?.type == WidgetType.ANDROID_WIDGET &&
+            selectedItem.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+            appWidgetManager.getAppWidgetInfo(selectedItem.appWidgetId)?.configure != null
         binding.btnWidgetAction.isVisible = isEditMode && (
             selectedItem?.type == WidgetType.OLAUNCHER_CLOCK ||
-                selectedItem?.type == WidgetType.OLAUNCHER_HOME_APPS
+                selectedItem?.type == WidgetType.OLAUNCHER_HOME_APPS ||
+                canConfigureAndroid
             )
         binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_CLOCK).forEach { view ->
             (view as? OlauncherClockWidgetView)?.bind(prefs, isEditMode)
@@ -310,7 +393,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 )
             }
             R.id.btnRemoveWidget -> {
-                binding.widgetCanvas.removeSelectedWidget()
+                val removed = binding.widgetCanvas.removeSelectedWidget()
+                if (removed?.type == WidgetType.ANDROID_WIDGET && removed.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    runCatching { appWidgetHost.deleteAppWidgetId(removed.appWidgetId) }
+                }
             }
             R.id.btnAddWidget -> showAddWidgetMenu(view)
             R.id.btnWidgetAction -> showSelectedWidgetConfigMenu(view)
@@ -323,20 +409,146 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 menu.add(Menu.NONE, 1, 1, R.string.widget_type_clock)
                 menu.add(Menu.NONE, 2, 2, R.string.widget_type_home_apps)
                 menu.add(Menu.NONE, 3, 3, R.string.widget_type_app_list)
-                menu.add(Menu.NONE, 4, 4, R.string.widget_reset_layout)
+                menu.add(Menu.NONE, 4, 4, R.string.widget_type_android)
+                menu.add(Menu.NONE, 5, 5, R.string.widget_reset_layout)
             }
         ) { item ->
             when (item.itemId) {
                 1 -> addOlauncherWidget(WidgetType.OLAUNCHER_CLOCK, colSpan = 4, rowSpan = 2, label = getString(R.string.widget_type_clock))
                 2 -> addOlauncherWidget(WidgetType.OLAUNCHER_HOME_APPS, colSpan = 4, rowSpan = 4, label = getString(R.string.widget_type_home_apps))
                 3 -> addOlauncherWidget(WidgetType.OLAUNCHER_APP_LIST, colSpan = 4, rowSpan = 5, label = getString(R.string.widget_type_app_list))
-                4 -> {
+                4 -> openAndroidWidgetPicker()
+                5 -> {
+                    binding.widgetCanvas.getItems().forEach { existing ->
+                        if (existing.type == WidgetType.ANDROID_WIDGET && existing.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            runCatching { appWidgetHost.deleteAppWidgetId(existing.appWidgetId) }
+                        }
+                    }
                     val defaults = widgetStorage.resetToDefault()
                     binding.widgetCanvas.setWidgets(defaults)
                     binding.widgetCanvas.enterEditMode(defaults.firstOrNull()?.id)
                 }
             }
         }
+    }
+
+    private fun openAndroidWidgetPicker() {
+        val w = binding.widgetCanvas.width.coerceAtLeast(1080)
+        val h = binding.widgetCanvas.height.coerceAtLeast(1920)
+        val gridSpec = WidgetLayoutCalculator.computeGridSpec(w, h, resources.displayMetrics.density)
+        widgetPickerDialog?.dismiss()
+        widgetPickerDialog = WidgetPickerDialog.show(
+            context = requireContext(),
+            layoutInflater = layoutInflater,
+            scope = viewLifecycleOwner.lifecycleScope,
+            gridSpec = gridSpec,
+        ) { providerInfo ->
+            beginBindAndroidWidget(providerInfo)
+        }
+    }
+
+    private fun beginBindAndroidWidget(providerInfo: AppWidgetProviderInfo) {
+        val appWidgetId = appWidgetHost.allocateAppWidgetId()
+        viewModel.pendingAppWidgetId = appWidgetId
+        viewModel.pendingWidgetProvider = providerInfo
+        viewModel.pendingWidgetReconfigureOnly = false
+
+        val bound = runCatching {
+            appWidgetManager.bindAppWidgetIdIfAllowed(
+                appWidgetId,
+                providerInfo.profile,
+                providerInfo.provider,
+                null,
+            )
+        }.getOrDefault(false)
+
+        if (bound) {
+            startWidgetConfigurationIfNeeded(appWidgetId, providerInfo)
+        } else {
+            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).apply {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, providerInfo.provider)
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, providerInfo.profile)
+            }
+            try {
+                bindWidgetLauncher.launch(intent)
+            } catch (_: Exception) {
+                cleanupPendingWidget()
+                requireContext().showToast(R.string.widget_add_failed)
+            }
+        }
+    }
+
+    private fun startWidgetConfigurationIfNeeded(appWidgetId: Int, providerInfo: AppWidgetProviderInfo) {
+        val hasConfig = providerInfo.configure != null
+        val isOptional = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            (providerInfo.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
+        if (!hasConfig || isOptional) {
+            finalizeAndroidWidget(appWidgetId, providerInfo)
+            return
+        }
+        launchWidgetConfigureActivity(appWidgetId, reconfigureOnly = false)
+    }
+
+    private fun launchWidgetConfigureActivity(appWidgetId: Int, reconfigureOnly: Boolean) {
+        viewModel.pendingAppWidgetId = appWidgetId
+        viewModel.pendingWidgetReconfigureOnly = reconfigureOnly
+        try {
+            appWidgetHost.startAppWidgetConfigureActivityForResult(
+                requireActivity(),
+                appWidgetId,
+                0,
+                Constants.REQUEST_CODE_CONFIGURE_WIDGET,
+                null,
+            )
+        } catch (_: Exception) {
+            if (!reconfigureOnly) cleanupPendingWidget()
+            requireContext().showToast(R.string.widget_add_failed)
+        }
+    }
+
+    private fun finalizeAndroidWidget(appWidgetId: Int, providerInfo: AppWidgetProviderInfo) {
+        val density = resources.displayMetrics.density
+        val w = binding.widgetCanvas.width.coerceAtLeast(1080)
+        val h = binding.widgetCanvas.height.coerceAtLeast(1920)
+        val gridSpec = WidgetLayoutCalculator.computeGridSpec(w, h, density)
+        val meta = WidgetProviderMetaResolver.resolve(providerInfo, density, gridSpec)
+        val label = runCatching { providerInfo.loadLabel(requireContext().packageManager) }.getOrDefault("")
+        val item = HomeWidgetItem(
+            id = UUID.randomUUID().toString(),
+            type = WidgetType.ANDROID_WIDGET,
+            xFraction = 0.04f,
+            yFraction = 0.08f,
+            widthFraction = 0.92f,
+            heightFraction = 0.30f,
+            colSpan = meta.defaultColSpan,
+            rowSpan = meta.defaultRowSpan,
+            appWidgetId = appWidgetId,
+            providerPackage = providerInfo.provider?.packageName.orEmpty(),
+            providerClass = providerInfo.provider?.className.orEmpty(),
+            label = label,
+            minResizeWidthDp = meta.minResizeWidthDp,
+            minResizeHeightDp = meta.minResizeHeightDp,
+            maxResizeWidthDp = meta.maxResizeWidthDp,
+            maxResizeHeightDp = meta.maxResizeHeightDp,
+            resizeMode = meta.resizeMode,
+        )
+        clearPendingWidgetRefs()
+        binding.widgetCanvas.addWidget(item)
+    }
+
+    private fun cleanupPendingWidget() {
+        val widgetId = viewModel.pendingAppWidgetId
+        if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            runCatching { appWidgetHost.deleteAppWidgetId(widgetId) }
+        }
+        clearPendingWidgetRefs()
+    }
+
+    private fun clearPendingWidgetRefs() {
+        viewModel.pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        viewModel.pendingWidgetProvider = null
+        viewModel.pendingWidgetReconfigureOnly = false
     }
 
     private fun addOlauncherWidget(type: WidgetType, colSpan: Int, rowSpan: Int, label: String) {
@@ -395,6 +607,12 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                     val slot = menuItem.itemId
                     val hasName = prefs.getAppName(slot).isNotEmpty()
                     showAppList(slot, hasName, true)
+                }
+            }
+
+            WidgetType.ANDROID_WIDGET -> {
+                if (selected.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    launchWidgetConfigureActivity(selected.appWidgetId, reconfigureOnly = true)
                 }
             }
 
@@ -484,6 +702,18 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         }
         viewModel.openWidgetEditMode.observe(viewLifecycleOwner) {
             binding.widgetCanvas.enterEditMode()
+        }
+        viewModel.widgetConfigureResult.observe(viewLifecycleOwner) { resultCode ->
+            val widgetId = viewModel.pendingAppWidgetId
+            val provider = viewModel.pendingWidgetProvider
+            val reconfigureOnly = viewModel.pendingWidgetReconfigureOnly
+            if (reconfigureOnly) {
+                clearPendingWidgetRefs()
+            } else if (resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
+                finalizeAndroidWidget(widgetId, provider)
+            } else {
+                cleanupPendingWidget()
+            }
         }
         viewModel.appList.observe(viewLifecycleOwner) { apps ->
             cachedApps = apps ?: emptyList()
@@ -950,6 +1180,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     }
 
     override fun onDestroyView() {
+        widgetPickerDialog?.dismiss()
+        widgetPickerDialog = null
         super.onDestroyView()
         _binding = null
     }

@@ -1,6 +1,8 @@
 package app.olauncher
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -69,6 +71,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val resetLauncherLiveData = SingleLiveEvent<Unit?>()
     val isWidgetEditMode = MutableLiveData(false)
     val openWidgetEditMode = SingleLiveEvent<Unit?>()
+    val widgetConfigureResult = SingleLiveEvent<Int>()
+
+    var pendingAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    var pendingWidgetProvider: AppWidgetProviderInfo? = null
+    var pendingWidgetReconfigureOnly: Boolean = false
     // Home button for recents feature disabled
     // val showRecentApps = SingleLiveEvent<Unit?>()
 

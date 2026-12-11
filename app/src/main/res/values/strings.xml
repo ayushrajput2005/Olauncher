@@ -205,4 +205,13 @@
     <string name="widget_clock_hidden">Clock hidden in settings</string>
     <string name="search_apps_hint">Search apps…</string>
     <string name="widget_home_app_slot">Home app %1$d</string>
+    <string name="widget_type_android">Android widget…</string>
+    <string name="widget_pick_android">Choose a widget</string>
+    <string name="search_widgets_hint">Search widgets…</string>
+    <string name="no_widgets_found">No widgets found</string>
+    <string name="widget_load_error">Unable to load widget</string>
+    <string name="widget_unavailable">Widget unavailable</string>
+    <string name="widget_added">Widget added</string>
+    <string name="widget_add_failed">Could not add widget</string>
+    <string name="widget_reconfigure">Reconfigure</string>
 </resources>
