@@ -177,6 +177,10 @@
     <string name="hot_corner_cleared">Hot corner cleared</string>
     <string name="hot_corner_enabled">Hot corner enabled</string>
     <string name="hot_corner_disabled">Hot corner disabled</string>
+    <string name="hot_corner_size">Hot corner size</string>
+    <string name="hot_corner_size_small">Small</string>
+    <string name="hot_corner_size_medium">Medium</string>
+    <string name="hot_corner_size_large">Large</string>
     <string name="edit_home_widgets">Edit home widgets</string>
     <string name="widget_grid">Widget grid</string>
     <string name="widget_add">+ Add</string>
@@ -198,9 +202,14 @@
     <string name="search_widgets_hint">Search widgets…</string>
     <string name="no_widgets_found">No widgets found</string>
     <string name="widget_load_error">Unable to load widget</string>
+    <string name="widget_load_error_detail">Unable to load %1$s\n(%2$s)</string>
+    <string name="widget_load_error_named">Unable to load %1$s</string>
     <string name="widget_unavailable">Widget unavailable</string>
+    <string name="widget_unavailable_detail">%1$s unavailable\n(Provider missing or disabled)</string>
     <string name="widget_added">Widget added</string>
     <string name="widget_add_failed">Could not add widget</string>
+    <string name="widget_bind_denied">Widget permission denied</string>
+    <string name="widget_configure_failed">Could not configure widget</string>
     <string name="widget_reconfigure">Reconfigure</string>
     <string name="font_family">Font</string>
     <string name="font_default">System Default</string>

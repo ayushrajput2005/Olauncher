@@ -130,6 +130,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.swipeRightApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_RIGHT_APP)
             R.id.hotCornerLeftApp -> onHotCornerClicked(view, isLeft = true)
             R.id.hotCornerRightApp -> onHotCornerClicked(view, isLeft = false)
+            R.id.hotCornerSizeValue -> showHotCornerSizeMenu(view)
 
             R.id.aboutOlauncher -> {
                 prefs.aboutClicked = true
@@ -185,6 +186,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.swipeRightApp.setOnClickListener(this)
         binding.hotCornerLeftApp.setOnClickListener(this)
         binding.hotCornerRightApp.setOnClickListener(this)
+        binding.hotCornerSizeValue.setOnClickListener(this)
         binding.appThemeText.setOnClickListener(this)
         binding.textSizeValue.setOnClickListener(this)
         binding.boldFont.setOnClickListener(this)
@@ -722,6 +724,28 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             hasPackage = prefs.hotCornerRightPackage.isNotBlank(),
             enabled = prefs.hotCornerRightEnabled,
         )
+        populateHotCornerSize()
+    }
+
+    private fun populateHotCornerSize() {
+        binding.hotCornerSizeValue.text = when (prefs.hotCornerSize) {
+            Constants.HotCornerSize.SMALL -> getString(R.string.hot_corner_size_small)
+            Constants.HotCornerSize.LARGE -> getString(R.string.hot_corner_size_large)
+            else -> getString(R.string.hot_corner_size_medium)
+        }
+    }
+
+    private fun showHotCornerSizeMenu(anchor: View) {
+        anchor.showPopupMenu(
+            configure = { menu ->
+                menu.add(Menu.NONE, Constants.HotCornerSize.SMALL, 1, R.string.hot_corner_size_small)
+                menu.add(Menu.NONE, Constants.HotCornerSize.MEDIUM, 2, R.string.hot_corner_size_medium)
+                menu.add(Menu.NONE, Constants.HotCornerSize.LARGE, 3, R.string.hot_corner_size_large)
+            }
+        ) { item ->
+            prefs.hotCornerSize = item.itemId
+            populateHotCornerSize()
+        }
     }
 
     private fun populateHotCornerView(

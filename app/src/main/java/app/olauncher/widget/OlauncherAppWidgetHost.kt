@@ -4,15 +4,41 @@ import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
+import android.view.Gravity
+import android.view.View
+import android.widget.TextView
+import app.olauncher.R
+import app.olauncher.helper.getColorFromAttr
 import kotlin.math.ceil
 
 class OlauncherAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
-    override fun getErrorView(): android.view.View {
-        return android.widget.TextView(context).apply {
-            text = context.getString(app.olauncher.R.string.widget_load_error)
-            setPadding(16, 16, 16, 16)
+    override fun getErrorView(): View {
+        val info = appWidgetInfo
+        val providerLabel = info?.let {
+            runCatching { it.loadLabel(context.packageManager) }.getOrNull()
+        }?.takeIf { it.isNotBlank() }
+        val pkg = info?.provider?.packageName
+        val message = when {
+            providerLabel != null && pkg != null ->
+                context.getString(R.string.widget_load_error_detail, providerLabel, pkg)
+            providerLabel != null ->
+                context.getString(R.string.widget_load_error_named, providerLabel)
+            else -> context.getString(R.string.widget_load_error)
+        }
+        return TextView(context).apply {
+            text = message
+            gravity = Gravity.CENTER
+            textSize = 12f
+            val isNight = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val attrColor = context.getColorFromAttr(R.attr.primaryColorTrans80)
+            setTextColor(if (attrColor != 0) attrColor else if (isNight) 0xCCFFFFFF.toInt() else 0xCC000000.toInt())
+            setBackgroundResource(R.drawable.rounded_rect_shade_color)
+            val pad = (12 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad, pad, pad)
         }
     }
 }
@@ -32,6 +58,20 @@ class OlauncherAppWidgetHost(
 
     companion object {
         const val HOST_ID = 0x4F4C5748 // "OLWH"
+
+        /**
+         * Creates a non-AppCompat Context backed by ApplicationContext (keeping the active
+         * day/night uiMode) so third-party RemoteViews inflate framework widgets rather than
+         * AppCompatViewInflater subclasses that fail RemoteViews reflection checks.
+         */
+        fun createHostContext(context: Context): Context {
+            val appContext = context.applicationContext
+            val currentNight = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            val hostConfig = Configuration(appContext.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or currentNight
+            }
+            return appContext.createConfigurationContext(hostConfig)
+        }
     }
 }
 
@@ -139,7 +179,14 @@ object WidgetProviderMetaResolver {
         val safeW = widthDp.coerceAtLeast(48)
         val safeH = heightDp.coerceAtLeast(48)
         try {
-            hostView.updateAppWidgetSize(Bundle(), safeW, safeH, safeW, safeH)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                hostView.updateAppWidgetSize(
+                    Bundle(),
+                    listOf(SizeF(safeW.toFloat(), safeH.toFloat())),
+                )
+            } else {
+                hostView.updateAppWidgetSize(Bundle(), safeW, safeH, safeW, safeH)
+            }
         } catch (_: Exception) {
         }
     }

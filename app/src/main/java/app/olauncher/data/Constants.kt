@@ -46,6 +46,18 @@ object Constants {
         const val HIDE = 101
     }
 
+    object HotCornerSize {
+        const val SMALL = 0
+        const val MEDIUM = 1
+        const val LARGE = 2
+
+        fun dimensionsDp(size: Int): Pair<Int, Int> = when (size) {
+            SMALL -> 84 to 76
+            LARGE -> 120 to 112
+            else -> 104 to 92
+        }
+    }
+
     val CLOCK_APP_PACKAGES = arrayOf(
         "com.google.android.deskclock", //Google Clock
         "com.sec.android.app.clockpackage", //Samsung Clock

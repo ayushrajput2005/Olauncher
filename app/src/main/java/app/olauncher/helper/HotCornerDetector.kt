@@ -1,6 +1,7 @@
 package app.olauncher.helper
 
-import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 enum class HotCorner {
     BOTTOM_LEFT,
@@ -12,16 +13,19 @@ data class HotCornerInsets(
     val top: Int = 0,
     val right: Int = 0,
     val bottom: Int = 0,
+    val gestureLeft: Int = 0,
+    val gestureRight: Int = 0,
+    val gestureBottom: Int = 0,
 )
 
 /**
  * Pure geometry and touch-arbitration helper for bottom-left and bottom-right hot corners.
- * Accounts for system bar / gesture insets and enforces touch-slop + same-zone release rules
- * so swipes, widget interactions, and accidental drags never trigger a corner launch.
+ * Accounts for system bar, display cutout, and gesture navigation insets, enforcing Euclidean
+ * touch-slop + same-zone release rules so swipes, scrolling, and drags never trigger a corner launch.
  */
 class HotCornerDetector(
-    private val zoneWidthPx: Int,
-    private val zoneHeightPx: Int,
+    private var zoneWidthPx: Int,
+    private var zoneHeightPx: Int,
     private val touchSlopPx: Int,
 ) {
     private var activeDownCorner: HotCorner? = null
@@ -29,6 +33,11 @@ class HotCornerDetector(
     private var downY: Float = 0f
     private var pointerCountExceeded = false
     private var movedBeyondSlop = false
+
+    fun updateZoneDimensions(widthPx: Int, heightPx: Int) {
+        zoneWidthPx = widthPx
+        zoneHeightPx = heightPx
+    }
 
     fun onTouchDown(
         x: Float,
@@ -49,7 +58,7 @@ class HotCornerDetector(
         if (pointerCount > 1) {
             pointerCountExceeded = true
         }
-        if (abs(x - downX) > touchSlopPx || abs(y - downY) > touchSlopPx) {
+        if (!isWithinTapSlop(downX, downY, x, y)) {
             movedBeyondSlop = true
         }
     }
@@ -74,11 +83,30 @@ class HotCornerDetector(
         val downCorner = activeDownCorner ?: return null
         val valid = !pointerCountExceeded &&
             !movedBeyondSlop &&
-            abs(upX - downX) <= touchSlopPx &&
-            abs(upY - downY) <= touchSlopPx
+            isWithinTapSlop(downX, downY, upX, upY)
         activeDownCorner = null
         if (!valid) return null
         val upCorner = hitTest(upX, upY, width, height, insets)
+        return if (upCorner == downCorner) downCorner else null
+    }
+
+    /**
+     * Resolves a tap forwarded from a non-consuming child widget frame without mutating
+     * the root detector's ongoing touch sequence.
+     */
+    fun resolveUnconsumedTap(
+        downX: Float,
+        downY: Float,
+        upX: Float,
+        upY: Float,
+        pointerCountExceeded: Boolean,
+        width: Int,
+        height: Int,
+        insets: HotCornerInsets,
+    ): HotCorner? {
+        if (pointerCountExceeded || !isWithinTapSlop(downX, downY, upX, upY)) return null
+        val downCorner = hitTest(downX, downY, width, height, insets) ?: return null
+        val upCorner = hitTest(upX, upY, width, height, insets) ?: return null
         return if (upCorner == downCorner) downCorner else null
     }
 
@@ -90,16 +118,28 @@ class HotCornerDetector(
         insets: HotCornerInsets,
     ): HotCorner? {
         if (width <= 0 || height <= 0 || zoneWidthPx <= 0 || zoneHeightPx <= 0) return null
-        val topBound = (height - insets.bottom - zoneHeightPx).coerceAtLeast(0).toFloat()
+
+        val effectiveBottom = max(insets.bottom, insets.gestureBottom)
+        val topBound = (height - effectiveBottom - zoneHeightPx).coerceAtLeast(0).toFloat()
         if (y < topBound || y > height.toFloat()) return null
 
-        val leftMaxX = (insets.left + zoneWidthPx).coerceAtMost(width / 2).toFloat()
-        val rightMinX = (width - insets.right - zoneWidthPx).coerceAtLeast(width / 2).toFloat()
+        val effectiveLeftOffset = max(insets.left, insets.gestureLeft / 2)
+        val effectiveRightOffset = max(insets.right, insets.gestureRight / 2)
+        val maxSideFraction = (width * 0.45f).toInt()
+        val leftMaxX = min(effectiveLeftOffset + zoneWidthPx, maxSideFraction).toFloat()
+        val rightMinX = max(width - effectiveRightOffset - zoneWidthPx, width - maxSideFraction).toFloat()
 
         return when {
             x >= 0f && x <= leftMaxX -> HotCorner.BOTTOM_LEFT
             x >= rightMinX && x <= width.toFloat() -> HotCorner.BOTTOM_RIGHT
             else -> null
         }
+    }
+
+    private fun isWithinTapSlop(x1: Float, y1: Float, x2: Float, y2: Float): Boolean {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val limit = touchSlopPx.toLong()
+        return (dx * dx + dy * dy) <= (limit * limit).toFloat()
     }
 }

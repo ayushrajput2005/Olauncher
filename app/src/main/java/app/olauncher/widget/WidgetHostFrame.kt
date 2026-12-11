@@ -46,6 +46,7 @@ class WidgetHostFrame(
         fun onUnconsumedSwipeUp()
         fun onUnconsumedSwipeDown()
         fun onUnconsumedDoubleTap()
+        fun onUnconsumedTap(downRawX: Float, downRawY: Float, upRawX: Float, upRawY: Float, multiTouch: Boolean)
     }
 
     var callbacks: Callbacks? = null
@@ -91,6 +92,7 @@ class WidgetHostFrame(
 
     private var downRawX = 0f
     private var downRawY = 0f
+    private var maxPointerCount = 1
     private var activeDrag = false
     private var longPressTriggered = false
     private var pendingLongPress = false
@@ -117,6 +119,19 @@ class WidgetHostFrame(
                 cancelPendingLongPress()
                 callbacks?.onUnconsumedDoubleTap()
                 return true
+            }
+
+            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                if (!longPressTriggered && !activeDrag && !isEditMode) {
+                    callbacks?.onUnconsumedTap(
+                        downRawX = downRawX,
+                        downRawY = downRawY,
+                        upRawX = e.rawX,
+                        upRawY = e.rawY,
+                        multiTouch = maxPointerCount > 1,
+                    )
+                }
+                return super.onSingleTapUp(e)
             }
 
             override fun onFling(
@@ -168,6 +183,7 @@ class WidgetHostFrame(
             MotionEvent.ACTION_DOWN -> {
                 downRawX = ev.rawX
                 downRawY = ev.rawY
+                maxPointerCount = ev.pointerCount
                 longPressTriggered = false
                 activeDrag = false
                 pendingLongPress = true
@@ -177,6 +193,9 @@ class WidgetHostFrame(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (ev.pointerCount > maxPointerCount) {
+                    maxPointerCount = ev.pointerCount
+                }
                 if (longPressTriggered) {
                     return true
                 }
@@ -202,6 +221,7 @@ class WidgetHostFrame(
             MotionEvent.ACTION_DOWN -> {
                 downRawX = event.rawX
                 downRawY = event.rawY
+                maxPointerCount = event.pointerCount
                 longPressTriggered = false
                 activeDrag = false
                 pendingLongPress = true
@@ -212,6 +232,9 @@ class WidgetHostFrame(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (event.pointerCount > maxPointerCount) {
+                    maxPointerCount = event.pointerCount
+                }
                 if (longPressTriggered && activeDrag) {
                     callbacks?.onWidgetDragMove(this, event.rawX, event.rawY)
                     return true

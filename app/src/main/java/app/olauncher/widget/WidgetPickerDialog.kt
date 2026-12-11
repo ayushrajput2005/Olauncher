@@ -39,6 +39,11 @@ data class WidgetPickerEntry(
 
 object WidgetPickerDialog {
 
+    internal fun isHomeScreenWidgetCategory(widgetCategory: Int): Boolean {
+        return widgetCategory == 0 ||
+            (widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN) != 0
+    }
+
     fun show(
         context: Context,
         layoutInflater: LayoutInflater,
@@ -123,6 +128,9 @@ object WidgetPickerDialog {
         val entries = mutableListOf<WidgetPickerEntry>()
         for (info in providers) {
             val component = info.provider ?: continue
+            if (!isHomeScreenWidgetCategory(info.widgetCategory)) {
+                continue
+            }
             val pkg = component.packageName
             val appLabel = appLabelCache.getOrPut(pkg) {
                 runCatching {

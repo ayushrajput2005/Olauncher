@@ -2,6 +2,7 @@ package app.olauncher
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -167,12 +168,16 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         isResumed = false
-        backToHomeScreen()
+        if (viewModel.pendingAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            backToHomeScreen()
+        }
         super.onStop()
     }
 
     override fun onUserLeaveHint() {
-        backToHomeScreen()
+        if (viewModel.pendingAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            backToHomeScreen()
+        }
         super.onUserLeaveHint()
     }
 

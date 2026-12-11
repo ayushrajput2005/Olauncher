@@ -134,6 +134,7 @@ class Prefs(context: Context) {
     private val HOT_CORNER_RIGHT_USER = "HOT_CORNER_RIGHT_USER"
     private val HOT_CORNER_RIGHT_IS_SHORTCUT = "HOT_CORNER_RIGHT_IS_SHORTCUT"
     private val HOT_CORNER_RIGHT_SHORTCUT_ID = "HOT_CORNER_RIGHT_SHORTCUT_ID"
+    private val HOT_CORNER_SIZE = "HOT_CORNER_SIZE"
     private val WIDGET_GRID_ENABLED = "WIDGET_GRID_ENABLED"
 
     private val prefs: SharedPreferences = context.getSharedPreferences(PREFS_FILENAME, 0)
@@ -614,6 +615,10 @@ class Prefs(context: Context) {
     var widgetGridEnabled: Boolean
         get() = prefs.getBoolean(WIDGET_GRID_ENABLED, true)
         set(value) = prefs.edit { putBoolean(WIDGET_GRID_ENABLED, value) }
+
+    var hotCornerSize: Int
+        get() = prefs.getInt(HOT_CORNER_SIZE, Constants.HotCornerSize.MEDIUM)
+        set(value) = prefs.edit { putInt(HOT_CORNER_SIZE, value) }
 
     fun clearHotCorner(isLeft: Boolean) {
         if (isLeft) {

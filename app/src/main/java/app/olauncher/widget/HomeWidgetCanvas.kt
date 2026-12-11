@@ -26,6 +26,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
         fun onUnconsumedSwipeUp()
         fun onUnconsumedSwipeDown()
         fun onUnconsumedDoubleTap()
+        fun onUnconsumedTap(downRawX: Float, downRawY: Float, upRawX: Float, upRawY: Float, multiTouch: Boolean)
     }
 
     private var listener: Listener? = null
@@ -251,6 +252,16 @@ class HomeWidgetCanvas @JvmOverloads constructor(
 
                 override fun onUnconsumedDoubleTap() {
                     listener?.onUnconsumedDoubleTap()
+                }
+
+                override fun onUnconsumedTap(
+                    downRawX: Float,
+                    downRawY: Float,
+                    upRawX: Float,
+                    upRawY: Float,
+                    multiTouch: Boolean,
+                ) {
+                    listener?.onUnconsumedTap(downRawX, downRawY, upRawX, upRawY, multiTouch)
                 }
             }
         }

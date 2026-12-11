@@ -11,6 +11,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.Process
+import android.util.Log
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.Menu
@@ -83,12 +84,14 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private lateinit var deviceManager: DevicePolicyManager
     private lateinit var widgetStorage: WidgetStorage
     private lateinit var appWidgetManager: AppWidgetManager
+    private lateinit var widgetHostContext: Context
     private lateinit var appWidgetHost: OlauncherAppWidgetHost
 
     private var _binding: FragmentHomeBinding? = null
     private val binding get() = _binding!!
     private lateinit var hotCornerDetector: HotCornerDetector
     private var hotCornerInsets = HotCornerInsets()
+    private val mainLayoutLocation = IntArray(2)
     private var widgetPickerDialog: OlDialog? = null
 
     private var cachedApps: List<AppModel> = emptyList()
@@ -104,6 +107,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         if (result.resultCode == Activity.RESULT_OK && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && provider != null) {
             startWidgetConfigurationIfNeeded(widgetId, provider)
         } else {
+            if (result.resultCode != Activity.RESULT_CANCELED) {
+                requireContext().showToast(R.string.widget_bind_denied)
+            }
+            Log.w(TAG, "ACTION_APPWIDGET_BIND did not succeed (resultCode=${result.resultCode}, widgetId=$widgetId)")
             cleanupPendingWidget()
         }
     }
@@ -124,11 +131,13 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         deviceManager = context?.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         widgetStorage = WidgetStorage(requireContext())
         appWidgetManager = AppWidgetManager.getInstance(requireContext().applicationContext)
-        appWidgetHost = OlauncherAppWidgetHost(requireActivity())
+        widgetHostContext = OlauncherAppWidgetHost.createHostContext(requireContext())
+        appWidgetHost = OlauncherAppWidgetHost(widgetHostContext)
+        val (cornerW, cornerH) = Constants.HotCornerSize.dimensionsDp(prefs.hotCornerSize)
         hotCornerDetector = HotCornerDetector(
-            zoneWidthPx = 72.dpToPx(),
-            zoneHeightPx = 64.dpToPx(),
-            touchSlopPx = ViewConfiguration.get(requireContext()).scaledTouchSlop,
+            zoneWidthPx = cornerW.dpToPx(),
+            zoneHeightPx = cornerH.dpToPx(),
+            touchSlopPx = maxOf(ViewConfiguration.get(requireContext()).scaledTouchSlop * 3, 24.dpToPx()),
         )
 
         setupWidgetCanvas()
@@ -150,6 +159,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             binding.widgetCanvas.setWidgets(persisted)
         }
         binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
+        val (cornerW, cornerH) = Constants.HotCornerSize.dimensionsDp(prefs.hotCornerSize)
+        hotCornerDetector.updateZoneDimensions(cornerW.dpToPx(), cornerH.dpToPx())
         populateHomeScreen(false)
         FontManager.applyFontFromPrefs(binding.root)
         viewModel.isOlauncherDefault()
@@ -165,20 +176,29 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainLayout) { _, windowInsets ->
             val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val gestures = windowInsets.getInsets(WindowInsetsCompat.Type.systemGestures())
+            val safeLeft = maxOf(bars.left, cutout.left)
+            val safeTop = maxOf(bars.top, cutout.top)
+            val safeRight = maxOf(bars.right, cutout.right)
+            val safeBottom = maxOf(bars.bottom, cutout.bottom)
             hotCornerInsets = HotCornerInsets(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right,
-                bottom = bars.bottom,
+                left = safeLeft,
+                top = safeTop,
+                right = safeRight,
+                bottom = safeBottom,
+                gestureLeft = gestures.left,
+                gestureRight = gestures.right,
+                gestureBottom = gestures.bottom,
             )
             binding.widgetCanvas.setPadding(
-                bars.left + 8.dpToPx(),
-                bars.top + 16.dpToPx(),
-                bars.right + 8.dpToPx(),
-                bars.bottom + 16.dpToPx(),
+                safeLeft + 8.dpToPx(),
+                safeTop + 16.dpToPx(),
+                safeRight + 8.dpToPx(),
+                safeBottom + 16.dpToPx(),
             )
             (binding.editModeBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.topMargin = bars.top + 8.dpToPx()
+                lp.topMargin = safeTop + 8.dpToPx()
                 binding.editModeBar.layoutParams = lp
             }
             windowInsets
@@ -218,6 +238,31 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             override fun onUnconsumedSwipeUp() = showAppList(Constants.FLAG_LAUNCH_APP)
             override fun onUnconsumedSwipeDown() = expandNotificationDrawer(requireContext())
             override fun onUnconsumedDoubleTap() = performScreenLock()
+            override fun onUnconsumedTap(
+                downRawX: Float,
+                downRawY: Float,
+                upRawX: Float,
+                upRawY: Float,
+                multiTouch: Boolean,
+            ) {
+                val root = _binding?.mainLayout ?: return
+                root.getLocationOnScreen(mainLayoutLocation)
+                val ox = mainLayoutLocation[0].toFloat()
+                val oy = mainLayoutLocation[1].toFloat()
+                val corner = hotCornerDetector.resolveUnconsumedTap(
+                    downX = downRawX - ox,
+                    downY = downRawY - oy,
+                    upX = upRawX - ox,
+                    upY = upRawY - oy,
+                    pointerCountExceeded = multiTouch,
+                    width = root.width,
+                    height = root.height,
+                    insets = hotCornerInsets,
+                )
+                if (corner != null && isHotCornerConfiguredAndEnabled(corner)) {
+                    openHotCornerApp(corner)
+                }
+            }
         })
         binding.widgetCanvas.setWidgets(widgetStorage.loadOrInitializeWidgets())
     }
@@ -338,23 +383,42 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             null
         }
         if (info == null) {
+            val labelText = item.label.ifBlank { getString(R.string.widget_type_android) }
+            val message = if (item.providerPackage.isNotBlank()) {
+                getString(R.string.widget_unavailable_detail, "$labelText (${item.providerPackage})")
+            } else {
+                getString(R.string.widget_unavailable)
+            }
+            Log.w(TAG, "Provider info null for widgetId=${item.appWidgetId}, pkg=${item.providerPackage}")
             return TextView(requireContext()).apply {
-                text = getString(R.string.widget_unavailable)
+                text = message
                 gravity = Gravity.CENTER
-                setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans50))
+                textSize = 12f
+                setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans80))
                 setBackgroundResource(R.drawable.rounded_rect_shade_color)
                 setPadding(12.dpToPx())
             }
         }
-        return appWidgetHost.createView(requireActivity(), item.appWidgetId, info).apply {
-            setAppWidget(item.appWidgetId, info)
-            post {
-                val density = resources.displayMetrics.density
-                val wDp = (width / density).roundToInt()
-                val hDp = (height / density).roundToInt()
-                if (wDp > 0 && hDp > 0) {
-                    WidgetProviderMetaResolver.applySizeOptions(this, wDp, hDp)
+        return try {
+            appWidgetHost.createView(widgetHostContext, item.appWidgetId, info).apply {
+                post {
+                    val density = resources.displayMetrics.density
+                    val wDp = (width / density).roundToInt()
+                    val hDp = (height / density).roundToInt()
+                    if (wDp > 0 && hDp > 0) {
+                        WidgetProviderMetaResolver.applySizeOptions(this, wDp, hDp)
+                    }
                 }
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error creating AppWidgetHostView for ${info.provider}", t)
+            TextView(requireContext()).apply {
+                text = getString(R.string.widget_load_error_detail, item.label.ifBlank { info.provider.shortClassName }, info.provider.packageName)
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTextColor(requireContext().getColorFromAttr(R.attr.primaryColorTrans80))
+                setBackgroundResource(R.drawable.rounded_rect_shade_color)
+                setPadding(12.dpToPx())
             }
         }
     }
@@ -462,14 +526,17 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         viewModel.pendingWidgetProvider = providerInfo
         viewModel.pendingWidgetReconfigureOnly = false
 
-        val bound = runCatching {
+        val bound = try {
             appWidgetManager.bindAppWidgetIdIfAllowed(
                 appWidgetId,
                 providerInfo.profile,
                 providerInfo.provider,
                 null,
             )
-        }.getOrDefault(false)
+        } catch (t: Throwable) {
+            Log.e(TAG, "bindAppWidgetIdIfAllowed threw for ${providerInfo.provider}", t)
+            false
+        }
 
         if (bound) {
             startWidgetConfigurationIfNeeded(appWidgetId, providerInfo)
@@ -481,7 +548,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
             try {
                 bindWidgetLauncher.launch(intent)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to launch ACTION_APPWIDGET_BIND for ${providerInfo.provider}", e)
                 cleanupPendingWidget()
                 requireContext().showToast(R.string.widget_add_failed)
             }
@@ -510,9 +578,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 Constants.REQUEST_CODE_CONFIGURE_WIDGET,
                 null,
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to launch widget config activity for widgetId=$appWidgetId", e)
             if (!reconfigureOnly) cleanupPendingWidget()
-            requireContext().showToast(R.string.widget_add_failed)
+            requireContext().showToast(R.string.widget_configure_failed)
         }
     }
 
@@ -1166,11 +1235,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                     hotCornerInsets,
                 )
                 if (corner != null && isHotCornerConfiguredAndEnabled(corner)) {
-                    if (prefs.lockModeOn) {
-                        pendingHotCornerForConfirmedTap = corner
-                    } else {
-                        openHotCornerApp(corner)
-                    }
+                    pendingHotCornerForConfirmedTap = null
+                    openHotCornerApp(corner)
                     return
                 }
                 pendingHotCornerForConfirmedTap = null
@@ -1195,5 +1261,9 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         widgetPickerDialog = null
         super.onDestroyView()
         _binding = null
+    }
+
+    companion object {
+        private const val TAG = "BOlauncherWidget"
     }
 }

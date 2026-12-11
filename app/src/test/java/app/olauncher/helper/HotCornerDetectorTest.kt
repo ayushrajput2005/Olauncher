@@ -74,4 +74,70 @@ class HotCornerDetectorTest {
         detector.onTouchDown(900f, 2300f, width, height, landscapeInsets)
         assertEquals(HotCorner.BOTTOM_RIGHT, detector.resolveTap(900f, 2300f, width, height, landscapeInsets))
     }
+
+    @Test
+    fun `gesture navigation insets expand reachable corner above gesture pill`() {
+        // 420dpi (2.625px/dp) Medium zone = 104x92dp -> 273x242px, tapSlop = 24dp -> 63px
+        val detector = HotCornerDetector(zoneWidthPx = 273, zoneHeightPx = 242, touchSlopPx = 63)
+        val gestureInsets = HotCornerInsets(
+            left = 0,
+            top = 80,
+            right = 0,
+            bottom = 63,
+            gestureLeft = 63,
+            gestureRight = 63,
+            gestureBottom = 84,
+        )
+        // Top of gesture-safe corner: 2400 - 84 - 242 = 2074; comfortable thumb tap inside non-edge region: (240, 2140)
+        detector.onTouchDown(240f, 2140f, width, height, gestureInsets)
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.resolveTap(260f, 2158f, width, height, gestureInsets))
+
+        // Bottom-right tap with slight thumb drift within 24dp Euclidean slop
+        detector.onTouchDown(840f, 2160f, width, height, gestureInsets)
+        assertEquals(HotCorner.BOTTOM_RIGHT, detector.resolveTap(820f, 2145f, width, height, gestureInsets))
+
+        // Dead center remains untouched
+        detector.onTouchDown(540f, 2200f, width, height, gestureInsets)
+        assertNull(detector.resolveTap(540f, 2200f, width, height, gestureInsets))
+    }
+
+    @Test
+    fun `three-button navigation insets anchor corner cleanly above nav bar`() {
+        val detector = HotCornerDetector(zoneWidthPx = 273, zoneHeightPx = 242, touchSlopPx = 63)
+        val threeButtonInsets = HotCornerInsets(
+            left = 0,
+            top = 80,
+            right = 0,
+            bottom = 126,
+            gestureLeft = 0,
+            gestureRight = 0,
+            gestureBottom = 126,
+        )
+        // Above 126px nav bar: topBound = 2400 - 126 - 242 = 2032
+        detector.onTouchDown(120f, 2080f, width, height, threeButtonInsets)
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.resolveTap(124f, 2084f, width, height, threeButtonInsets))
+    }
+
+    @Test
+    fun `resolveUnconsumedTap accepts valid child-forwarded corner tap and rejects drag or multitouch`() {
+        val detector = HotCornerDetector(zoneWidthPx = 273, zoneHeightPx = 242, touchSlopPx = 63)
+        assertEquals(
+            HotCorner.BOTTOM_LEFT,
+            detector.resolveUnconsumedTap(100f, 2200f, 118f, 2215f, false, width, height, insets),
+        )
+        assertNull(
+            detector.resolveUnconsumedTap(100f, 2200f, 180f, 2200f, false, width, height, insets),
+        )
+        assertNull(
+            detector.resolveUnconsumedTap(100f, 2200f, 105f, 2202f, true, width, height, insets),
+        )
+    }
+
+    @Test
+    fun `updateZoneDimensions changes hit zone size immediately`() {
+        val detector = HotCornerDetector(zoneWidthPx = 144, zoneHeightPx = 128, touchSlopPx = 63)
+        assertNull(detector.hitTest(240f, 2140f, width, height, insets))
+        detector.updateZoneDimensions(widthPx = 273, heightPx = 242)
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.hitTest(240f, 2140f, width, height, insets))
+    }
 }

@@ -1,5 +1,7 @@
 package app.olauncher.widget
 
+import android.appwidget.AppWidgetProviderInfo
+import app.olauncher.data.Constants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,5 +63,27 @@ class WidgetProviderMetaResolverTest {
         )
         assertTrue(WidgetLayoutCalculator.canResizeHorizontally(item))
         assertFalse(WidgetLayoutCalculator.canResizeVertically(item))
+    }
+
+    @Test
+    fun `home screen widget category filter accepts home widgets and excludes keyguard only`() {
+        assertTrue(WidgetPickerDialog.isHomeScreenWidgetCategory(0))
+        assertTrue(WidgetPickerDialog.isHomeScreenWidgetCategory(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN))
+        assertTrue(
+            WidgetPickerDialog.isHomeScreenWidgetCategory(
+                AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN or AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD
+            )
+        )
+        assertFalse(WidgetPickerDialog.isHomeScreenWidgetCategory(AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD))
+    }
+
+    @Test
+    fun `hot corner size presets stay within comfortable bounds`() {
+        val small = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.SMALL)
+        val medium = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.MEDIUM)
+        val large = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.LARGE)
+        assertTrue(small.first < medium.first && medium.first < large.first)
+        assertTrue(medium.first in 96..120 && medium.second in 80..112)
+        assertTrue(large.first <= 120 && large.second <= 112)
     }
 }
