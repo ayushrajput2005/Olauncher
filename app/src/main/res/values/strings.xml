@@ -214,4 +214,17 @@
     <string name="widget_added">Widget added</string>
     <string name="widget_add_failed">Could not add widget</string>
     <string name="widget_reconfigure">Reconfigure</string>
+    <string name="font_family">Font</string>
+    <string name="font_default">System Default</string>
+    <string name="font_restore_default">Restore default</string>
+    <string name="font_select_title">Choose font</string>
+    <string name="font_preview_sample">12:45 • Abc Xyz 0123</string>
+    <string name="font_category_default">Default</string>
+    <string name="font_category_modern_sans">Modern Sans-Serif</string>
+    <string name="font_category_minimalist_sans">Minimalist Sans-Serif</string>
+    <string name="font_category_monospace">Monospace</string>
+    <string name="font_category_serif">Serif</string>
+    <string name="font_category_rounded">Rounded</string>
+    <string name="font_category_condensed">Condensed</string>
+    <string name="font_category_display">Display</string>
 </resources>

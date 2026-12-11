@@ -95,6 +95,7 @@ fun Context.createDialog(
         binding.contentContainer.isVisible = true
     }
     dialog.setView(binding.root)
+    FontManager.applyFontFromPrefs(binding.root)
     binding.ivClose.setOnClickListener { dialog.dismiss() }
     binding.tvNeutral.setOnClickListener {
         onNeutral()

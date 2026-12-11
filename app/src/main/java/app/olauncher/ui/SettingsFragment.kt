@@ -19,6 +19,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import app.olauncher.BuildConfig
 import app.olauncher.MainViewModel
@@ -42,6 +43,8 @@ import app.olauncher.helper.openUrl
 import app.olauncher.helper.rateApp
 import app.olauncher.helper.setPlainWallpaper
 import app.olauncher.helper.shareApp
+import app.olauncher.helper.FontManager
+import app.olauncher.helper.FontPickerDialog
 import app.olauncher.helper.OlDialog
 import app.olauncher.helper.showPopupMenu
 import app.olauncher.helper.showStatusBar
@@ -88,6 +91,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateAppThemeText()
         populateTextSize()
         populateBoldFont()
+        populateFontFamily()
         populateAlignment()
         populateStatusBar()
         populateDateTime()
@@ -100,6 +104,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
         if (showPentastic)
             binding.footer.text = getText(R.string.new_app_minimal_todo_lists)
+        FontManager.applyFontFromPrefs(binding.root)
     }
 
     override fun onClick(view: View) {
@@ -127,6 +132,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.appThemeText -> showAppThemeMenu(view, showSystem = false)
             R.id.textSizeValue -> showTextSizeDialog()
             R.id.boldFont -> toggleBoldFont()
+            R.id.fontFamilyValue -> showFontPickerDialog()
 
             R.id.swipeLeftApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_LEFT_APP)
             R.id.swipeRightApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_RIGHT_APP)
@@ -206,6 +212,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.appThemeText.setOnClickListener(this)
         binding.textSizeValue.setOnClickListener(this)
         binding.boldFont.setOnClickListener(this)
+        binding.fontFamilyValue.setOnClickListener(this)
 
         binding.share.setOnClickListener(this)
         binding.rate.setOnClickListener(this)
@@ -618,6 +625,31 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun populateBoldFont() {
         binding.boldFont.text = getString(if (prefs.boldFont) R.string.on else R.string.off)
+    }
+
+    private fun populateFontFamily() {
+        val selected = FontManager.findById(prefs.customFontId)
+        binding.fontFamilyValue.text = if (selected.id == FontManager.DEFAULT_FONT_ID) {
+            getString(R.string.font_default)
+        } else {
+            selected.displayName
+        }
+    }
+
+    private fun showFontPickerDialog() {
+        showDialog(
+            FontPickerDialog.show(
+                context = requireContext(),
+                layoutInflater = layoutInflater,
+                scope = viewLifecycleOwner.lifecycleScope,
+                selectedFontId = prefs.customFontId,
+                boldEnabled = prefs.boldFont,
+            ) { selected ->
+                prefs.customFontId = selected.id
+                populateFontFamily()
+                FontManager.applyFontFromPrefs(binding.root)
+            }
+        )
     }
 
     private fun populateScreenTimeOnOff() {

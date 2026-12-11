@@ -40,6 +40,7 @@ import app.olauncher.data.AppModel
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.FragmentHomeBinding
+import app.olauncher.helper.FontManager
 import app.olauncher.helper.HotCorner
 import app.olauncher.helper.HotCornerDetector
 import app.olauncher.helper.HotCornerInsets
@@ -150,6 +151,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         }
         binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
         populateHomeScreen(false)
+        FontManager.applyFontFromPrefs(binding.root)
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
@@ -232,6 +234,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                     override fun onSwipeDown() = expandNotificationDrawer(requireContext())
                 })
                 bind(prefs, binding.widgetCanvas.isWidgetEditMode())
+                FontManager.applyFontFromPrefs(this)
             }
 
             WidgetType.OLAUNCHER_HOME_APPS -> OlauncherHomeAppsWidgetView(requireContext()).apply {
@@ -249,6 +252,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 })
                 setEditMode(binding.widgetCanvas.isWidgetEditMode())
                 bind(prefs, false)
+                FontManager.applyFontFromPrefs(this)
             }
 
             WidgetType.OLAUNCHER_APP_LIST -> OlauncherAppListWidgetView(requireContext()).apply {
@@ -320,6 +324,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                     privateSpaceLocked = cachedPrivateSpaceLocked,
                     privateSpaceApps = cachedPrivateSpaceApps,
                 )
+                FontManager.applyFontFromPrefs(this)
             }
 
             WidgetType.ANDROID_WIDGET -> createAndroidWidgetView(item)
