@@ -8,6 +8,7 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.annotation.DrawableRes
 import androidx.annotation.MenuRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
@@ -75,6 +76,7 @@ fun Context.createDialog(
     @StringRes action: Int,
     @StringRes message: Int = 0,
     @StringRes neutral: Int = 0,
+    @DrawableRes iconRes: Int = 0,
     onNeutral: () -> Unit = {},
     onAction: () -> Unit = {},
     content: ((ViewGroup) -> View)? = null,
@@ -82,6 +84,10 @@ fun Context.createDialog(
     val dialog = OlDialog(this)
     val binding = DialogBaseBinding.inflate(LayoutInflater.from(dialog.context))
     binding.tvTitle.setText(title)
+    if (iconRes != 0) {
+        binding.ivTitleIcon.setImageResource(iconRes)
+        binding.ivTitleIcon.isVisible = true
+    }
     binding.tvAction.setText(action)
     if (message != 0) {
         binding.tvMessage.setText(message)

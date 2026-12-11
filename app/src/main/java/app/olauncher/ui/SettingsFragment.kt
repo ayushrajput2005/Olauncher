@@ -302,6 +302,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 title = R.string.about_olauncher,
                 action = R.string.okay,
                 message = R.string.about_bolauncher_message,
+                iconRes = R.mipmap.ic_launcher_round,
             )
         )
     }
