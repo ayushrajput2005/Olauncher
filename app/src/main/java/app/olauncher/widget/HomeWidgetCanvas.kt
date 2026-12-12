@@ -426,7 +426,11 @@ class HomeWidgetCanvas @JvmOverloads constructor(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {
-            post { relayoutAllWidgets() }
+            if (!isInLayout) {
+                relayoutAllWidgets()
+            } else {
+                post { relayoutAllWidgets() }
+            }
         }
     }
 

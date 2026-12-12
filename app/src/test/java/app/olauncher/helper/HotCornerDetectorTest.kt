@@ -102,7 +102,7 @@ class HotCornerDetectorTest {
     }
 
     @Test
-    fun `three-button navigation insets anchor corner cleanly above nav bar`() {
+    fun `three-button navigation insets anchor corner strictly above nav bar`() {
         val detector = HotCornerDetector(zoneWidthPx = 273, zoneHeightPx = 242, touchSlopPx = 63)
         val threeButtonInsets = HotCornerInsets(
             left = 0,
@@ -111,11 +111,17 @@ class HotCornerDetectorTest {
             bottom = 126,
             gestureLeft = 0,
             gestureRight = 0,
-            gestureBottom = 126,
+            gestureBottom = 0,
+            tappableBottom = 126,
+            mandatoryBottom = 126,
         )
-        // Above 126px nav bar: topBound = 2400 - 126 - 242 = 2032
-        detector.onTouchDown(120f, 2080f, width, height, threeButtonInsets)
-        assertEquals(HotCorner.BOTTOM_LEFT, detector.resolveTap(124f, 2084f, width, height, threeButtonInsets))
+        // Strictly above 126px nav bar (maxY = 2274)
+        detector.onTouchDown(120f, 2150f, width, height, threeButtonInsets)
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.resolveTap(124f, 2154f, width, height, threeButtonInsets))
+
+        // Inside 3-button nav bar area (y > 2274) must NOT trigger
+        detector.onTouchDown(120f, 2320f, width, height, threeButtonInsets)
+        assertNull(detector.resolveTap(120f, 2320f, width, height, threeButtonInsets))
     }
 
     @Test

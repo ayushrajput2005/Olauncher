@@ -96,6 +96,7 @@ class WidgetHostFrame(
     private var activeDrag = false
     private var longPressTriggered = false
     private var pendingLongPress = false
+    private var fallbackGestureHandled = false
 
     private val longPressRunnable = Runnable {
         if (!pendingLongPress || isEditMode) return@Runnable
@@ -116,12 +117,14 @@ class WidgetHostFrame(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                fallbackGestureHandled = true
                 cancelPendingLongPress()
                 callbacks?.onUnconsumedDoubleTap()
                 return true
             }
 
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                fallbackGestureHandled = true
                 if (!longPressTriggered && !activeDrag && !isEditMode) {
                     callbacks?.onUnconsumedTap(
                         downRawX = downRawX,
@@ -144,11 +147,13 @@ class WidgetHostFrame(
                 val diffX = e2.x - (e1?.x ?: 0f)
                 if (abs(diffX) > abs(diffY)) {
                     if (abs(diffX) > SWIPE_THRESHOLD && abs(velocityX) > SWIPE_VELOCITY_THRESHOLD) {
+                        fallbackGestureHandled = true
                         if (diffX > 0) callbacks?.onUnconsumedSwipeRight() else callbacks?.onUnconsumedSwipeLeft()
                         return true
                     }
                 } else {
                     if (abs(diffY) > SWIPE_THRESHOLD && abs(velocityY) > SWIPE_VELOCITY_THRESHOLD) {
+                        fallbackGestureHandled = true
                         if (diffY < 0) callbacks?.onUnconsumedSwipeUp() else callbacks?.onUnconsumedSwipeDown()
                         return true
                     }
@@ -224,6 +229,7 @@ class WidgetHostFrame(
                 maxPointerCount = event.pointerCount
                 longPressTriggered = false
                 activeDrag = false
+                fallbackGestureHandled = false
                 pendingLongPress = true
                 removeCallbacks(longPressRunnable)
                 postDelayed(longPressRunnable, Constants.LONG_PRESS_DELAY_MS)
@@ -255,6 +261,15 @@ class WidgetHostFrame(
                     return true
                 }
                 fallbackGestureDetector.onTouchEvent(event)
+                if (event.actionMasked == MotionEvent.ACTION_UP && !fallbackGestureHandled && !isEditMode) {
+                    callbacks?.onUnconsumedTap(
+                        downRawX = downRawX,
+                        downRawY = downRawY,
+                        upRawX = event.rawX,
+                        upRawY = event.rawY,
+                        multiTouch = maxPointerCount > 1,
+                    )
+                }
                 return true
             }
         }

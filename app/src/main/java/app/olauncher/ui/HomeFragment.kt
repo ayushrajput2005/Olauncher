@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -132,7 +133,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         widgetStorage = WidgetStorage(requireContext())
         appWidgetManager = AppWidgetManager.getInstance(requireContext().applicationContext)
         widgetHostContext = OlauncherAppWidgetHost.createHostContext(requireContext())
-        appWidgetHost = OlauncherAppWidgetHost(widgetHostContext)
+        appWidgetHost = (activity as? app.olauncher.MainActivity)?.getOrCreateWidgetHost()
+            ?: OlauncherAppWidgetHost(widgetHostContext)
         val (cornerW, cornerH) = Constants.HotCornerSize.dimensionsDp(prefs.hotCornerSize)
         hotCornerDetector = HotCornerDetector(
             zoneWidthPx = cornerW.dpToPx(),
@@ -161,11 +163,21 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.widgetCanvas.setGridEnabled(prefs.widgetGridEnabled)
         val (cornerW, cornerH) = Constants.HotCornerSize.dimensionsDp(prefs.hotCornerSize)
         hotCornerDetector.updateZoneDimensions(cornerW.dpToPx(), cornerH.dpToPx())
+        ViewCompat.getRootWindowInsets(binding.mainLayout)?.let { updateWindowInsets(it) }
+        ViewCompat.requestApplyInsets(binding.mainLayout)
         populateHomeScreen(false)
         FontManager.applyFontFromPrefs(binding.root)
         viewModel.isOlauncherDefault()
         if (prefs.showStatusBar) showStatusBar()
         else hideStatusBar()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        _binding?.mainLayout?.let { root ->
+            ViewCompat.getRootWindowInsets(root)?.let { updateWindowInsets(it) }
+            ViewCompat.requestApplyInsets(root)
+        }
     }
 
     override fun onStop() {
@@ -175,35 +187,65 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainLayout) { _, windowInsets ->
-            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            val gestures = windowInsets.getInsets(WindowInsetsCompat.Type.systemGestures())
-            val safeLeft = maxOf(bars.left, cutout.left)
-            val safeTop = maxOf(bars.top, cutout.top)
-            val safeRight = maxOf(bars.right, cutout.right)
-            val safeBottom = maxOf(bars.bottom, cutout.bottom)
-            hotCornerInsets = HotCornerInsets(
-                left = safeLeft,
-                top = safeTop,
-                right = safeRight,
-                bottom = safeBottom,
-                gestureLeft = gestures.left,
-                gestureRight = gestures.right,
-                gestureBottom = gestures.bottom,
-            )
-            binding.widgetCanvas.setPadding(
-                safeLeft + 8.dpToPx(),
-                safeTop + 16.dpToPx(),
-                safeRight + 8.dpToPx(),
-                safeBottom + 16.dpToPx(),
-            )
-            (binding.editModeBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.topMargin = safeTop + 8.dpToPx()
-                binding.editModeBar.layoutParams = lp
-            }
+            updateWindowInsets(windowInsets)
             windowInsets
         }
         ViewCompat.requestApplyInsets(binding.mainLayout)
+    }
+
+    private fun updateWindowInsets(windowInsets: WindowInsetsCompat) {
+        val root = _binding ?: return
+        val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+        val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+        val gestures = windowInsets.getInsets(WindowInsetsCompat.Type.systemGestures())
+        val mandatory = windowInsets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
+        val tappable = windowInsets.getInsets(WindowInsetsCompat.Type.tappableElement())
+
+        var navLeft = maxOf(bars.left, cutout.left)
+        val safeTop = maxOf(bars.top, cutout.top)
+        var navRight = maxOf(bars.right, cutout.right)
+        var navBottom = maxOf(bars.bottom, cutout.bottom)
+        var tappableBottom = tappable.bottom
+        val mandatoryBottom = mandatory.bottom
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = context?.getSystemService(WindowManager::class.java)
+            val metrics = wm?.currentWindowMetrics
+            if (metrics != null) {
+                val navIgnoring = metrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.navigationBars() or WindowInsets.Type.displayCutout()
+                )
+                val tapIgnoring = metrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.tappableElement()
+                )
+                navLeft = maxOf(navLeft, navIgnoring.left)
+                navRight = maxOf(navRight, navIgnoring.right)
+                navBottom = maxOf(navBottom, navIgnoring.bottom)
+                tappableBottom = maxOf(tappableBottom, tapIgnoring.bottom)
+            }
+        }
+
+        hotCornerInsets = HotCornerInsets(
+            left = navLeft,
+            top = safeTop,
+            right = navRight,
+            bottom = navBottom,
+            gestureLeft = gestures.left,
+            gestureRight = gestures.right,
+            gestureBottom = gestures.bottom,
+            tappableBottom = tappableBottom,
+            mandatoryBottom = mandatoryBottom,
+        )
+        root.widgetCanvas.setPadding(
+            navLeft + 8.dpToPx(),
+            safeTop + 16.dpToPx(),
+            navRight + 8.dpToPx(),
+            maxOf(navBottom, tappableBottom) + 16.dpToPx(),
+        )
+        (root.editModeBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = safeTop + 8.dpToPx()
+            root.editModeBar.layoutParams = lp
+        }
     }
 
     private fun setupWidgetCanvas() {
@@ -467,6 +509,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             R.id.btnRemoveWidget -> {
                 val removed = binding.widgetCanvas.removeSelectedWidget()
                 if (removed?.type == WidgetType.ANDROID_WIDGET && removed.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    WidgetProviderMetaResolver.clearSizeCache(removed.appWidgetId)
                     runCatching { appWidgetHost.deleteAppWidgetId(removed.appWidgetId) }
                 }
             }
@@ -494,6 +537,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 5 -> {
                     binding.widgetCanvas.getItems().forEach { existing ->
                         if (existing.type == WidgetType.ANDROID_WIDGET && existing.appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            WidgetProviderMetaResolver.clearSizeCache(existing.appWidgetId)
                             runCatching { appWidgetHost.deleteAppWidgetId(existing.appWidgetId) }
                         }
                     }
@@ -1241,6 +1285,24 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 }
                 pendingHotCornerForConfirmedTap = null
                 onClick()
+            }
+
+            override fun onTouchUpUnconsumed(motionEvent: MotionEvent) {
+                if (binding.widgetCanvas.isWidgetEditMode()) {
+                    hotCornerDetector.onTouchCancel()
+                    return
+                }
+                val root = _binding?.mainLayout ?: return
+                val corner = hotCornerDetector.resolveTap(
+                    motionEvent.x,
+                    motionEvent.y,
+                    root.width,
+                    root.height,
+                    hotCornerInsets,
+                )
+                if (corner != null && isHotCornerConfiguredAndEnabled(corner)) {
+                    openHotCornerApp(corner)
+                }
             }
 
             override fun onSingleTapConfirmedEvent(e: MotionEvent) {

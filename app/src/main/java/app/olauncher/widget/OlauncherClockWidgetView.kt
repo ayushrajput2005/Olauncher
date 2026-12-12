@@ -42,6 +42,12 @@ class OlauncherClockWidgetView @JvmOverloads constructor(
     private val defaultDateSizePx: Float
     private var listener: Listener? = null
 
+    private var lastFittedW = -1
+    private var lastFittedH = -1
+    private var lastShowClock = true
+    private var lastShowDate = true
+    private var lastDateSample = ""
+
     init {
         LayoutInflater.from(context).inflate(R.layout.widget_olauncher_clock, this, true)
         dateTimeLayout = findViewById(R.id.dateTimeLayout)
@@ -63,10 +69,16 @@ class OlauncherClockWidgetView @JvmOverloads constructor(
 
     fun bind(prefs: Prefs, isEditMode: Boolean) {
         val visible = prefs.dateTimeVisibility != Constants.DateTime.OFF
-        clockView.isVisible = visible && Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
-        dateView.isVisible = visible && Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
+        val showClock = visible && Constants.DateTime.isTimeVisible(prefs.dateTimeVisibility)
+        val showDate = visible && Constants.DateTime.isDateVisible(prefs.dateTimeVisibility)
+        clockView.isVisible = showClock
+        dateView.isVisible = showDate
         hiddenHintView.isVisible = !visible && isEditMode
-        dateTimeLayout.gravity = prefs.homeAlignment or Gravity.CENTER_VERTICAL
+
+        val align = prefs.homeAlignment
+        dateTimeLayout.gravity = align or Gravity.CENTER_VERTICAL
+        clockView.gravity = align
+        dateView.gravity = align
 
         val dateFormat = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
         var dateText = dateFormat.format(Date())
@@ -77,21 +89,72 @@ class OlauncherClockWidgetView @JvmOverloads constructor(
                 dateText = context.getString(R.string.day_battery, dateText, battery)
             }
         }
-        dateView.text = dateText.replace(".,", ",")
+        dateText = dateText.replace(".,", ",")
+        dateView.text = dateText
+
+        if (lastShowClock != showClock || lastShowDate != showDate || lastDateSample != dateText) {
+            lastFittedW = -1
+            lastFittedH = -1
+            lastShowClock = showClock
+            lastShowDate = showDate
+            lastDateSample = dateText
+            requestLayout()
+        }
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (h <= 0 || w <= 0) return
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val specW = MeasureSpec.getSize(widthMeasureSpec)
+        val specH = MeasureSpec.getSize(heightMeasureSpec)
+        val modeW = MeasureSpec.getMode(widthMeasureSpec)
+        val modeH = MeasureSpec.getMode(heightMeasureSpec)
+        if (modeW != MeasureSpec.UNSPECIFIED && modeH != MeasureSpec.UNSPECIFIED && specW > 0 && specH > 0) {
+            if (specW != lastFittedW || specH != lastFittedH) {
+                lastFittedW = specW
+                lastFittedH = specH
+                fitTypography(specW, specH)
+            }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun fitTypography(totalW: Int, totalH: Int) {
+        val innerW = (totalW - paddingLeft - paddingRight - dateTimeLayout.paddingLeft - dateTimeLayout.paddingRight).coerceAtLeast(1)
+        val innerH = (totalH - paddingTop - paddingBottom - dateTimeLayout.paddingTop - dateTimeLayout.paddingBottom).coerceAtLeast(1)
+
+        val clockPaint = android.graphics.Paint(clockView.paint).apply {
+            textSize = defaultTimeSizePx
+        }
+        val sampleTime = if (clockView.is24HourModeEnabled) "23:59" else "12:59 PM"
+        val sampleClockW = clockPaint.measureText(sampleTime)
+
+        val datePaint = android.graphics.Paint(dateView.paint).apply {
+            textSize = defaultDateSizePx
+        }
+        val sampleDateStr = dateView.text?.toString()?.takeIf { it.isNotBlank() } ?: "Wed, 30 Dec, 100%"
+        val sampleDateW = datePaint.measureText(sampleDateStr)
+
         val density = resources.displayMetrics.density
-        val heightDp = h / density
-        val widthDp = w / density
-        val scale = minOf(
-            (heightDp / 136f).coerceIn(0.45f, 1.25f),
-            (widthDp / 220f).coerceIn(0.55f, 1.15f),
+        val fit = ClockTypographyCalculator.compute(
+            innerWidthPx = innerW,
+            innerHeightPx = innerH,
+            baseClockSizePx = defaultTimeSizePx,
+            baseDateSizePx = defaultDateSizePx,
+            showClock = clockView.isVisible,
+            showDate = dateView.isVisible,
+            sampleClockWidthAtBasePx = sampleClockW,
+            sampleDateWidthAtBasePx = sampleDateW,
+            minClockSizePx = 18f * density,
+            maxClockSizePx = defaultTimeSizePx * 1.45f,
+            minDateSizePx = 11f * density,
+            maxDateSizePx = defaultDateSizePx * 1.4f,
         )
-        clockView.setTextSize(TypedValue.COMPLEX_UNIT_PX, defaultTimeSizePx * scale)
-        dateView.setTextSize(TypedValue.COMPLEX_UNIT_PX, defaultDateSizePx * scale.coerceAtLeast(0.75f))
+
+        if (kotlin.math.abs(clockView.textSize - fit.clockSizePx) >= 0.5f) {
+            clockView.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit.clockSizePx)
+        }
+        if (kotlin.math.abs(dateView.textSize - fit.dateSizePx) >= 0.5f) {
+            dateView.setTextSize(TypedValue.COMPLEX_UNIT_PX, fit.dateSizePx)
+        }
     }
 
     private fun createSwipeWrapper(targetView: View, onTap: () -> Unit): OnTouchListener {

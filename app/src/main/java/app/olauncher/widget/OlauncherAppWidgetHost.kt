@@ -2,6 +2,7 @@ package app.olauncher.widget
 
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.content.res.Configuration
@@ -174,10 +175,25 @@ object WidgetProviderMetaResolver {
         )
     }
 
+    private val appliedSizeDpCache = mutableMapOf<Int, Pair<Int, Int>>()
+
+    fun clearSizeCache(appWidgetId: Int) {
+        appliedSizeDpCache.remove(appWidgetId)
+    }
+
+    fun clearAllSizeCache() {
+        appliedSizeDpCache.clear()
+    }
+
     @Suppress("DEPRECATION")
-    fun applySizeOptions(hostView: AppWidgetHostView, widthDp: Int, heightDp: Int) {
+    fun applySizeOptions(hostView: AppWidgetHostView, widthDp: Int, heightDp: Int, force: Boolean = false) {
         val safeW = widthDp.coerceAtLeast(48)
         val safeH = heightDp.coerceAtLeast(48)
+        val widgetId = hostView.appWidgetId
+        val sizePair = safeW to safeH
+        if (!force && widgetId != AppWidgetManager.INVALID_APPWIDGET_ID && appliedSizeDpCache[widgetId] == sizePair) {
+            return
+        }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 hostView.updateAppWidgetSize(
@@ -186,6 +202,9 @@ object WidgetProviderMetaResolver {
                 )
             } else {
                 hostView.updateAppWidgetSize(Bundle(), safeW, safeH, safeW, safeH)
+            }
+            if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                appliedSizeDpCache[widgetId] = sizePair
             }
         } catch (_: Exception) {
         }

@@ -18,6 +18,8 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
@@ -96,8 +98,35 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateHotCorners()
         initClickListeners()
         initObservers()
+        applySettingsInsets()
 
         FontManager.applyFontFromPrefs(binding.root)
+    }
+
+    private fun applySettingsInsets() {
+        val baseTop = binding.scrollLayout.paddingTop
+        val baseBottom = binding.scrollLayout.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.scrollView) { _, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            var bottomInset = bars.bottom
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val wm = requireContext().getSystemService(android.view.WindowManager::class.java)
+                val nav = wm?.currentWindowMetrics?.windowInsets?.getInsetsIgnoringVisibility(
+                    android.view.WindowInsets.Type.navigationBars()
+                )
+                if (nav != null) bottomInset = maxOf(bottomInset, nav.bottom)
+            }
+            binding.scrollLayout.setPadding(
+                binding.scrollLayout.paddingLeft,
+                baseTop + bars.top / 2,
+                binding.scrollLayout.paddingRight,
+                baseBottom + bottomInset,
+            )
+            windowInsets
+        }
+        ViewCompat.requestApplyInsets(binding.scrollView)
     }
 
     override fun onClick(view: View) {

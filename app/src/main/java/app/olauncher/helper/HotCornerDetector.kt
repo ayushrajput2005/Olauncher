@@ -2,6 +2,7 @@ package app.olauncher.helper
 
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class HotCorner {
     BOTTOM_LEFT,
@@ -16,12 +17,23 @@ data class HotCornerInsets(
     val gestureLeft: Int = 0,
     val gestureRight: Int = 0,
     val gestureBottom: Int = 0,
-)
+    val tappableBottom: Int = 0,
+    val mandatoryBottom: Int = 0,
+) {
+    /**
+     * Three-button navigation reserves a solid tappable bar at the bottom without side-edge
+     * swipe gesture regions.
+     */
+    fun isThreeButtonNav(): Boolean {
+        return tappableBottom > 0 && gestureLeft == 0 && gestureRight == 0
+    }
+}
 
 /**
  * Pure geometry and touch-arbitration helper for bottom-left and bottom-right hot corners.
- * Accounts for system bar, display cutout, and gesture navigation insets, enforcing Euclidean
- * touch-slop + same-zone release rules so swipes, scrolling, and drags never trigger a corner launch.
+ * Accounts for system bar, display cutout, tappable nav bar, and gesture navigation insets,
+ * enforcing Euclidean touch-slop + same-zone release rules so swipes, scrolling, and drags
+ * never trigger a corner launch.
  */
 class HotCornerDetector(
     private var zoneWidthPx: Int,
@@ -119,15 +131,43 @@ class HotCornerDetector(
     ): HotCorner? {
         if (width <= 0 || height <= 0 || zoneWidthPx <= 0 || zoneHeightPx <= 0) return null
 
-        val effectiveBottom = max(insets.bottom, insets.gestureBottom)
-        val topBound = (height - effectiveBottom - zoneHeightPx).coerceAtLeast(0).toFloat()
-        if (y < topBound || y > height.toFloat()) return null
-
-        val effectiveLeftOffset = max(insets.left, insets.gestureLeft / 2)
-        val effectiveRightOffset = max(insets.right, insets.gestureRight / 2)
         val maxSideFraction = (width * 0.45f).toInt()
-        val leftMaxX = min(effectiveLeftOffset + zoneWidthPx, maxSideFraction).toFloat()
-        val rightMinX = max(width - effectiveRightOffset - zoneWidthPx, width - maxSideFraction).toFloat()
+        val isThreeButton = insets.isThreeButtonNav()
+
+        val effectiveW: Int
+        val effectiveH: Int
+        val topBound: Float
+        val maxY: Float
+        val effectiveLeftOffset: Int
+        val effectiveRightOffset: Int
+
+        if (isThreeButton) {
+            // In 3-button nav, the bottom bar is owned by Android buttons (Back/Home/Recents).
+            // Position the hitbox strictly ABOVE the navigation bar and extend slightly inward/upward
+            // so users can comfortably tap without grazing Android nav controls.
+            val navBarHeight = max(insets.bottom, max(insets.tappableBottom, insets.mandatoryBottom))
+            effectiveW = (zoneWidthPx * 1.15f).roundToInt()
+            effectiveH = (zoneHeightPx * 1.12f).roundToInt()
+            maxY = (height - navBarHeight).coerceAtLeast(0).toFloat()
+            topBound = (maxY - effectiveH).coerceAtLeast(0f)
+            effectiveLeftOffset = insets.left
+            effectiveRightOffset = insets.right
+        } else {
+            // In gesture navigation, anchor above the bottom gesture/pill region while still allowing
+            // delivered taps down to the lower edge, and shift slightly inward from edge-back strips.
+            val effectiveBottom = max(insets.bottom, max(insets.gestureBottom, insets.mandatoryBottom))
+            effectiveW = zoneWidthPx
+            effectiveH = zoneHeightPx
+            maxY = height.toFloat()
+            topBound = (height - effectiveBottom - effectiveH).coerceAtLeast(0).toFloat()
+            effectiveLeftOffset = max(insets.left, insets.gestureLeft / 2)
+            effectiveRightOffset = max(insets.right, insets.gestureRight / 2)
+        }
+
+        if (y < topBound || y > maxY) return null
+
+        val leftMaxX = min(effectiveLeftOffset + effectiveW, maxSideFraction).toFloat()
+        val rightMinX = max(width - effectiveRightOffset - effectiveW, width - maxSideFraction).toFloat()
 
         return when {
             x >= 0f && x <= leftMaxX -> HotCorner.BOTTOM_LEFT

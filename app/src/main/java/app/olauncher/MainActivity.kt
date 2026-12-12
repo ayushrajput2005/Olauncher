@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+import app.olauncher.widget.OlauncherAppWidgetHost
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -56,6 +57,13 @@ class MainActivity : AppCompatActivity() {
     private var profileReceiver: BroadcastReceiver? = null
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var messageDialog: OlDialog? = null
+    private var sharedWidgetHost: OlauncherAppWidgetHost? = null
+
+    fun getOrCreateWidgetHost(): OlauncherAppWidgetHost {
+        return sharedWidgetHost ?: OlauncherAppWidgetHost(
+            OlauncherAppWidgetHost.createHostContext(this)
+        ).also { sharedWidgetHost = it }
+    }
 
 //    override fun onBackPressed() {
 //        if (navController.currentDestination?.id != R.id.mainFragment)
@@ -336,6 +344,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { sharedWidgetHost?.stopListening() }
+        sharedWidgetHost = null
         messageDialog?.dismiss()
         messageDialog = null
         launcherAppsCallback?.let {
