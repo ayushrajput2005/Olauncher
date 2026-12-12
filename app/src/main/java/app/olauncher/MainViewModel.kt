@@ -71,6 +71,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val resetLauncherLiveData = SingleLiveEvent<Unit?>()
     val isWidgetEditMode = MutableLiveData(false)
     val openWidgetEditMode = SingleLiveEvent<Unit?>()
+    val openAppDrawer = SingleLiveEvent<Unit?>()
     val widgetConfigureResult = SingleLiveEvent<Int>()
 
     var pendingAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID

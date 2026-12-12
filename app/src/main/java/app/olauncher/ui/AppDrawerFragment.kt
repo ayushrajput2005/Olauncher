@@ -18,6 +18,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.RecyclerView.Recycler
+import app.olauncher.MainActivity
 import app.olauncher.MainViewModel
 import app.olauncher.R
 import app.olauncher.data.AppModel
@@ -47,6 +48,7 @@ class AppDrawerFragment : BaseFragment() {
 
     private var flag = Constants.FLAG_LAUNCH_APP
     private var canRename = false
+    private var isOverlay = false
     private var currentAppList: List<AppModel>? = null
     private var currentPrivateSpaceApps: List<AppModel>? = null
     private var currentPrivateSpaceLocked: Boolean = true
@@ -71,6 +73,7 @@ class AppDrawerFragment : BaseFragment() {
         arguments?.let {
             flag = it.getInt(Constants.Key.FLAG, Constants.FLAG_LAUNCH_APP)
             canRename = it.getBoolean(Constants.Key.RENAME, false)
+            isOverlay = it.getBoolean(Constants.Key.OVERLAY, false)
         }
 
         initViews()
@@ -154,7 +157,9 @@ class AppDrawerFragment : BaseFragment() {
             prefs.appLabelAlignment,
             appClickListener = { appModel ->
                 viewModel.selectedApp(appModel, flag)
-                if (flag == Constants.FLAG_LAUNCH_APP || flag == Constants.FLAG_HIDDEN_APPS)
+                if (isOverlay)
+                    (activity as? MainActivity)?.closeAppDrawerOverlay()
+                else if (flag == Constants.FLAG_LAUNCH_APP || flag == Constants.FLAG_HIDDEN_APPS)
                     findNavController().popBackStack(R.id.mainFragment, false)
                 else
                     closeDrawer()
@@ -165,7 +170,10 @@ class AppDrawerFragment : BaseFragment() {
                     it.user,
                     it.appPackage
                 )
-                findNavController().popBackStack(R.id.mainFragment, false)
+                if (isOverlay)
+                    (activity as? MainActivity)?.closeAppDrawerOverlay(immediate = true)
+                else
+                    findNavController().popBackStack(R.id.mainFragment, false)
             },
             appDeleteListener = { appModel ->
                 when (appModel) {
@@ -215,7 +223,12 @@ class AppDrawerFragment : BaseFragment() {
                     binding.search.hideKeyboard()
                     prefs.firstHide = false
                     viewModel.showDialog.postValue(Constants.Dialog.HIDDEN)
-                    findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
+                    if (isOverlay) {
+                        (activity as? MainActivity)?.closeAppDrawerOverlay(immediate = true)
+                        findNavController().navigate(R.id.action_mainFragment_to_settingsFragment)
+                    } else {
+                        findNavController().navigate(R.id.action_appListFragment_to_settingsFragment2)
+                    }
                 }
                 viewModel.getAppList()
                 viewModel.getHiddenApps()
@@ -234,7 +247,10 @@ class AppDrawerFragment : BaseFragment() {
             },
             privateSpaceSettingsListener = {
                 viewModel.openPrivateSpaceSettings()
-                findNavController().popBackStack(R.id.mainFragment, false)
+                if (isOverlay)
+                    (activity as? MainActivity)?.closeAppDrawerOverlay(immediate = true)
+                else
+                    findNavController().popBackStack(R.id.mainFragment, false)
             }
         )
 
@@ -367,7 +383,17 @@ class AppDrawerFragment : BaseFragment() {
 
     // Pops only the drawer. A plain popBackStack() from a late overscroll frame could pop the
     // home screen too, leaving a drawer that auto-launch and back can't close (#766)
-    private fun closeDrawer() = findNavController().popBackStack(R.id.appListFragment, true)
+    private fun closeDrawer(): Boolean {
+        if (isOverlay) {
+            (activity as? MainActivity)?.closeAppDrawerOverlay()
+            return true
+        }
+        return findNavController().popBackStack(R.id.appListFragment, true)
+    }
+
+    fun dismissKeyboard() {
+        _binding?.search?.hideKeyboard()
+    }
 
     override fun onStart() {
         super.onStart()

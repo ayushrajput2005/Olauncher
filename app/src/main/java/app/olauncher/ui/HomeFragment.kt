@@ -1093,6 +1093,10 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
 
     private fun showAppList(flag: Int, rename: Boolean = false, includeHiddenApps: Boolean = false) {
         viewModel.getAppList(includeHiddenApps)
+        if (flag == Constants.FLAG_LAUNCH_APP && !rename && !includeHiddenApps) {
+            viewModel.openAppDrawer.call()
+            return
+        }
         try {
             findNavController().navigate(
                 R.id.action_mainFragment_to_appListFragment,

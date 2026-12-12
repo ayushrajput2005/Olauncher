@@ -19,6 +19,7 @@ import app.olauncher.widget.OlauncherAppWidgetHost
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.bundleOf
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
@@ -26,6 +27,7 @@ import androidx.navigation.findNavController
 import app.olauncher.data.Constants
 import app.olauncher.data.Prefs
 import app.olauncher.databinding.ActivityMainBinding
+import app.olauncher.helper.DrawerBlurController
 import app.olauncher.helper.getColorFromAttr
 import app.olauncher.helper.hasBeenHours
 import app.olauncher.helper.hasBeenMinutes
@@ -41,6 +43,7 @@ import app.olauncher.helper.setPlainWallpaper
 import app.olauncher.helper.showLauncherSelector
 import app.olauncher.helper.showMessageDialog
 import app.olauncher.helper.showToast
+import app.olauncher.ui.AppDrawerFragment
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -58,6 +61,8 @@ class MainActivity : AppCompatActivity() {
     private var launcherAppsCallback: LauncherApps.Callback? = null
     private var messageDialog: OlDialog? = null
     private var sharedWidgetHost: OlauncherAppWidgetHost? = null
+    private var drawerBlurController: DrawerBlurController? = null
+    private var isAppDrawerOverlayOpen = false
 
     fun getOrCreateWidgetHost(): OlauncherAppWidgetHost {
         return sharedWidgetHost ?: OlauncherAppWidgetHost(
@@ -89,9 +94,21 @@ class MainActivity : AppCompatActivity() {
 
         navController = this.findNavController(R.id.nav_host_fragment)
         viewModel = ViewModelProvider(this)[MainViewModel::class.java]
+        val navHostView = findViewById<android.view.View>(R.id.nav_host_fragment)
+        drawerBlurController = DrawerBlurController(
+            context = this,
+            window = window,
+            backgroundView = navHostView,
+            scrimView = binding.drawerBlurScrim,
+            drawerContainer = binding.drawerContainer,
+        )
 
         val onBackPressedCallback = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (isAppDrawerOverlayOpen) {
+                    closeAppDrawerOverlay()
+                    return
+                }
                 if (navController.currentDestination?.id == R.id.mainFragment) {
                     if (viewModel.isWidgetEditMode.value == true) {
                         viewModel.isWidgetEditMode.value = false
@@ -212,6 +229,9 @@ class MainActivity : AppCompatActivity() {
         viewModel.launcherResetFailed.observe(this) {
             openLauncherChooser(it)
         }
+        viewModel.openAppDrawer.observe(this) {
+            openAppDrawerOverlay()
+        }
         viewModel.resetLauncherLiveData.observe(this) {
             if (isDefaultLauncher() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q)
                 resetLauncherViaFakeActivity()
@@ -300,8 +320,50 @@ class MainActivity : AppCompatActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
 
+    fun openAppDrawerOverlay() {
+        if (isFinishing || isDestroyed) return
+        if (navController.currentDestination?.id != R.id.mainFragment) return
+        isAppDrawerOverlayOpen = true
+        val existing = supportFragmentManager.findFragmentByTag(TAG_DRAWER_OVERLAY)
+        if (existing == null) {
+            val fragment = AppDrawerFragment().apply {
+                arguments = bundleOf(
+                    Constants.Key.FLAG to Constants.FLAG_LAUNCH_APP,
+                    Constants.Key.RENAME to false,
+                    Constants.Key.OVERLAY to true,
+                )
+            }
+            supportFragmentManager.beginTransaction()
+                .replace(R.id.drawerContainer, fragment, TAG_DRAWER_OVERLAY)
+                .commitNowAllowingStateLoss()
+        }
+        drawerBlurController?.show(prefs.appDrawerBlurEnabled)
+    }
+
+    fun closeAppDrawerOverlay(immediate: Boolean = false) {
+        if (!isAppDrawerOverlayOpen) {
+            drawerBlurController?.clearEffects()
+            return
+        }
+        isAppDrawerOverlayOpen = false
+        (supportFragmentManager.findFragmentByTag(TAG_DRAWER_OVERLAY) as? AppDrawerFragment)?.dismissKeyboard()
+        drawerBlurController?.hide(
+            blurEnabled = prefs.appDrawerBlurEnabled,
+            immediate = immediate,
+        ) {
+            if (!isDestroyed && !isAppDrawerOverlayOpen) {
+                supportFragmentManager.findFragmentByTag(TAG_DRAWER_OVERLAY)?.let { fragment ->
+                    supportFragmentManager.beginTransaction()
+                        .remove(fragment)
+                        .commitAllowingStateLoss()
+                }
+            }
+        }
+    }
+
     private fun backToHomeScreen() {
         if (viewModel.isPrivateSpaceToggling) return
+        closeAppDrawerOverlay(immediate = true)
         viewModel.isWidgetEditMode.value = false
         messageDialog?.dismiss()
         if (navController.currentDestination?.id != R.id.mainFragment)
@@ -344,6 +406,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        drawerBlurController?.clearEffects()
+        drawerBlurController = null
         runCatching { sharedWidgetHost?.stopListening() }
         sharedWidgetHost = null
         messageDialog?.dismiss()
@@ -378,5 +442,9 @@ class MainActivity : AppCompatActivity() {
                 viewModel.widgetConfigureResult.postValue(resultCode)
             }
         }
+    }
+
+    companion object {
+        private const val TAG_DRAWER_OVERLAY = "app_drawer_overlay"
     }
 }

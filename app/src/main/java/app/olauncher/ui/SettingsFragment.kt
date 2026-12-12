@@ -94,6 +94,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         populateStatusBar()
         populateDateTime()
         populateWidgetGrid()
+        populateDrawerBlur()
         populateSwipeApps()
         populateHotCorners()
         initClickListeners()
@@ -154,6 +155,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
             R.id.textSizeValue -> showTextSizeDialog()
             R.id.boldFont -> toggleBoldFont()
             R.id.fontFamilyValue -> showFontPickerDialog()
+            R.id.drawerBlurToggle -> toggleDrawerBlur()
 
             R.id.swipeLeftApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_LEFT_APP)
             R.id.swipeRightApp -> showAppListIfEnabled(Constants.FLAG_SET_SWIPE_RIGHT_APP)
@@ -220,6 +222,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.textSizeValue.setOnClickListener(this)
         binding.boldFont.setOnClickListener(this)
         binding.fontFamilyValue.setOnClickListener(this)
+        binding.drawerBlurToggle.setOnClickListener(this)
 
         binding.dailyWallpaper.setOnLongClickListener(this)
         binding.alignment.setOnLongClickListener(this)
@@ -418,6 +421,15 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
 
     private fun populateWidgetGrid() {
         binding.widgetGridToggle.text = getString(if (prefs.widgetGridEnabled) R.string.on else R.string.off)
+    }
+
+    private fun toggleDrawerBlur() {
+        prefs.appDrawerBlurEnabled = !prefs.appDrawerBlurEnabled
+        populateDrawerBlur()
+    }
+
+    private fun populateDrawerBlur() {
+        binding.drawerBlurToggle.text = getString(if (prefs.appDrawerBlurEnabled) R.string.on else R.string.off)
     }
 
     private fun showHiddenApps() {
