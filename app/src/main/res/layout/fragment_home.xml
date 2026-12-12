@@ -94,6 +94,17 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/btnWidgetStyle"
+                style="@style/TextSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="8dp"
+                android:text="@string/widget_style"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/btnRemoveWidget"
                 style="@style/TextSmall"
                 android:layout_width="wrap_content"

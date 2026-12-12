@@ -106,6 +106,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
             } else {
                 existing.allowHorizontalResize = WidgetLayoutCalculator.canResizeHorizontally(item)
                 existing.allowVerticalResize = WidgetLayoutCalculator.canResizeVertically(item)
+                existing.applyAppearance(item)
             }
         }
         if (selectedWidgetId != null && selectedWidgetId !in newIds) {
@@ -182,6 +183,34 @@ class HomeWidgetCanvas @JvmOverloads constructor(
         listener?.onEditModeChanged(true, getSelectedItem())
     }
 
+    fun updateWidgetAppearance(
+        widgetId: String,
+        cornerRadiusDp: Int,
+        borderEnabled: Boolean,
+        borderColor: Int,
+        borderThicknessDp: Int,
+        persist: Boolean = true,
+    ): HomeWidgetItem? {
+        val index = items.indexOfFirst { it.id == widgetId }
+        if (index < 0) return null
+        val updated = items[index].copy(
+            cornerRadiusDp = cornerRadiusDp.coerceIn(0, HomeWidgetItem.MAX_CORNER_RADIUS_DP),
+            borderEnabled = borderEnabled,
+            borderColor = borderColor,
+            borderThicknessDp = borderThicknessDp.coerceIn(
+                HomeWidgetItem.MIN_BORDER_THICKNESS_DP,
+                HomeWidgetItem.MAX_BORDER_THICKNESS_DP
+            ),
+        )
+        items[index] = updated
+        framesById[widgetId]?.applyAppearance(updated)
+        if (persist) {
+            listener?.onWidgetsChanged(items.toList())
+            listener?.onEditModeChanged(isEditMode, getSelectedItem())
+        }
+        return updated
+    }
+
     fun exitEditMode() {
         if (!isEditMode) return
         isEditMode = false
@@ -203,6 +232,7 @@ class HomeWidgetCanvas @JvmOverloads constructor(
         return WidgetHostFrame(context, item.id, contentView).apply {
             allowHorizontalResize = WidgetLayoutCalculator.canResizeHorizontally(item)
             allowVerticalResize = WidgetLayoutCalculator.canResizeVertically(item)
+            applyAppearance(item)
             callbacks = object : WidgetHostFrame.Callbacks {
                 override fun onWidgetLongPressed(frame: WidgetHostFrame, rawX: Float, rawY: Float) {
                     enterEditMode(frame.widgetId)

@@ -224,4 +224,13 @@
     <string name="font_category_rounded">Rounded</string>
     <string name="font_category_condensed">Condensed</string>
     <string name="font_category_display">Display</string>
+    <string name="widget_style">Style</string>
+    <string name="widget_appearance_title">Widget appearance</string>
+    <string name="widget_corner_radius">Corner radius</string>
+    <string name="widget_border">Border</string>
+    <string name="widget_border_color">Border color</string>
+    <string name="widget_border_thickness">Border thickness</string>
+    <string name="widget_appearance_reset">Reset</string>
+    <string name="apply">Apply</string>
+    <string name="app_drawer_blur">App drawer blur</string>
 </resources>

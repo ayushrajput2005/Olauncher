@@ -70,6 +70,7 @@ import app.olauncher.widget.OlauncherAppListWidgetView
 import app.olauncher.widget.OlauncherAppWidgetHost
 import app.olauncher.widget.OlauncherClockWidgetView
 import app.olauncher.widget.OlauncherHomeAppsWidgetView
+import app.olauncher.widget.WidgetAppearanceDialog
 import app.olauncher.widget.WidgetLayoutCalculator
 import app.olauncher.widget.WidgetPickerDialog
 import app.olauncher.widget.WidgetProviderMetaResolver
@@ -94,6 +95,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     private var hotCornerInsets = HotCornerInsets()
     private val mainLayoutLocation = IntArray(2)
     private var widgetPickerDialog: OlDialog? = null
+    private var widgetAppearanceDialog: OlDialog? = null
 
     private var cachedApps: List<AppModel> = emptyList()
     private var cachedPrivateSpaceAvailable: Boolean = false
@@ -482,6 +484,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 selectedItem?.type == WidgetType.OLAUNCHER_HOME_APPS ||
                 canConfigureAndroid
             )
+        binding.btnWidgetStyle.isVisible = isEditMode && selectedItem != null
         binding.widgetCanvas.findViewsByType(WidgetType.OLAUNCHER_CLOCK).forEach { view ->
             (view as? OlauncherClockWidgetView)?.bind(prefs, isEditMode)
         }
@@ -515,6 +518,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
             }
             R.id.btnAddWidget -> showAddWidgetMenu(view)
             R.id.btnWidgetAction -> showSelectedWidgetConfigMenu(view)
+            R.id.btnWidgetStyle -> showSelectedWidgetAppearanceDialog()
         }
     }
 
@@ -547,6 +551,57 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
                 }
             }
         }
+    }
+
+    private fun showSelectedWidgetAppearanceDialog() {
+        val original = binding.widgetCanvas.getSelectedItem() ?: return
+        widgetAppearanceDialog?.dismiss()
+        widgetAppearanceDialog = WidgetAppearanceDialog.show(
+            context = requireContext(),
+            layoutInflater = layoutInflater,
+            item = original,
+            onPreview = { draft ->
+                binding.widgetCanvas.updateWidgetAppearance(
+                    widgetId = original.id,
+                    cornerRadiusDp = draft.cornerRadiusDp,
+                    borderEnabled = draft.borderEnabled,
+                    borderColor = draft.borderColor,
+                    borderThicknessDp = draft.borderThicknessDp,
+                    persist = false,
+                )
+            },
+            onApply = { draft ->
+                binding.widgetCanvas.updateWidgetAppearance(
+                    widgetId = original.id,
+                    cornerRadiusDp = draft.cornerRadiusDp,
+                    borderEnabled = draft.borderEnabled,
+                    borderColor = draft.borderColor,
+                    borderThicknessDp = draft.borderThicknessDp,
+                    persist = true,
+                )
+            },
+            onReset = {
+                val defaults = original.withDefaultAppearance()
+                binding.widgetCanvas.updateWidgetAppearance(
+                    widgetId = original.id,
+                    cornerRadiusDp = defaults.cornerRadiusDp,
+                    borderEnabled = defaults.borderEnabled,
+                    borderColor = defaults.borderColor,
+                    borderThicknessDp = defaults.borderThicknessDp,
+                    persist = true,
+                )
+            },
+            onCancel = {
+                binding.widgetCanvas.updateWidgetAppearance(
+                    widgetId = original.id,
+                    cornerRadiusDp = original.cornerRadiusDp,
+                    borderEnabled = original.borderEnabled,
+                    borderColor = original.borderColor,
+                    borderThicknessDp = original.borderThicknessDp,
+                    persist = false,
+                )
+            },
+        )
     }
 
     private fun openAndroidWidgetPicker() {
@@ -882,6 +937,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         binding.btnAddWidget.setOnClickListener(this)
         binding.btnToggleGrid.setOnClickListener(this)
         binding.btnWidgetAction.setOnClickListener(this)
+        binding.btnWidgetStyle.setOnClickListener(this)
         binding.btnRemoveWidget.setOnClickListener(this)
         binding.btnDoneEdit.setOnClickListener(this)
     }
@@ -1321,6 +1377,8 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
     override fun onDestroyView() {
         widgetPickerDialog?.dismiss()
         widgetPickerDialog = null
+        widgetAppearanceDialog?.dismiss()
+        widgetAppearanceDialog = null
         super.onDestroyView()
         _binding = null
     }

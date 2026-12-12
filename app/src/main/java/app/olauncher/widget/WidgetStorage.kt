@@ -63,6 +63,10 @@ class WidgetStorage(context: Context) {
                     put("maxResizeWidthDp", item.maxResizeWidthDp)
                     put("maxResizeHeightDp", item.maxResizeHeightDp)
                     put("resizeMode", item.resizeMode)
+                    put("cornerRadiusDp", item.cornerRadiusDp)
+                    put("borderEnabled", item.borderEnabled)
+                    put("borderColor", item.borderColor)
+                    put("borderThicknessDp", item.borderThicknessDp)
                 }
                 array.put(obj)
             }
@@ -100,6 +104,14 @@ class WidgetStorage(context: Context) {
                             maxResizeWidthDp = obj.optInt("maxResizeWidthDp", 0),
                             maxResizeHeightDp = obj.optInt("maxResizeHeightDp", 0),
                             resizeMode = obj.optInt("resizeMode", HomeWidgetItem.RESIZE_BOTH_COMPAT),
+                            cornerRadiusDp = HomeWidgetItem.coerceCornerRadiusDp(
+                                obj.optInt("cornerRadiusDp", 0)
+                            ),
+                            borderEnabled = obj.optBoolean("borderEnabled", false),
+                            borderColor = obj.optInt("borderColor", HomeWidgetItem.DEFAULT_BORDER_COLOR),
+                            borderThicknessDp = HomeWidgetItem.coerceBorderThicknessDp(
+                                obj.optInt("borderThicknessDp", HomeWidgetItem.DEFAULT_BORDER_THICKNESS_DP)
+                            ),
                         )
                     )
                 }

@@ -3,6 +3,7 @@ package app.olauncher.widget
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.GestureDetector
@@ -10,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import app.olauncher.R
 import app.olauncher.data.Constants
@@ -88,7 +90,20 @@ class WidgetHostFrame(
         style = Paint.Style.STROKE
         strokeWidth = 1.5f * resources.displayMetrics.density
     }
+    private val customBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
     private val rectF = RectF()
+    private val customBorderRectF = RectF()
+    private val contentContainer = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
+    }
+
+    private var cornerRadiusDp: Int = 0
+    private var borderEnabled: Boolean = false
+    private var borderColor: Int = HomeWidgetItem.DEFAULT_BORDER_COLOR
+    private var borderThicknessDp: Int = HomeWidgetItem.DEFAULT_BORDER_THICKNESS_DP
 
     private var downRawX = 0f
     private var downRawY = 0f
@@ -174,10 +189,62 @@ class WidgetHostFrame(
         handleFillPaint.color = primaryColor
         handleStrokePaint.color = inverseColor
 
-        addView(
+        contentContainer.addView(
             contentView,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         )
+        addView(
+            contentContainer,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+    }
+
+    fun applyAppearance(item: HomeWidgetItem) {
+        val coercedRadius = item.cornerRadiusDp.coerceIn(0, HomeWidgetItem.MAX_CORNER_RADIUS_DP)
+        val coercedThickness = item.borderThicknessDp.coerceIn(
+            HomeWidgetItem.MIN_BORDER_THICKNESS_DP,
+            HomeWidgetItem.MAX_BORDER_THICKNESS_DP
+        )
+        if (cornerRadiusDp == coercedRadius &&
+            borderEnabled == item.borderEnabled &&
+            borderColor == item.borderColor &&
+            borderThicknessDp == coercedThickness
+        ) {
+            return
+        }
+        cornerRadiusDp = coercedRadius
+        borderEnabled = item.borderEnabled
+        borderColor = item.borderColor
+        borderThicknessDp = coercedThickness
+        updateContentClipping()
+        invalidate()
+    }
+
+    private fun updateContentClipping() {
+        val radiusPx = cornerRadiusDp * resources.displayMetrics.density
+        if (radiusPx > 0f) {
+            contentContainer.clipChildren = true
+            contentContainer.clipToPadding = true
+            contentContainer.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    val maxRadius = minOf(view.width, view.height) / 2f
+                    outline.setRoundRect(
+                        0,
+                        0,
+                        view.width,
+                        view.height,
+                        radiusPx.coerceAtMost(maxRadius)
+                    )
+                }
+            }
+            contentContainer.clipToOutline = true
+        } else {
+            contentContainer.clipChildren = false
+            contentContainer.clipToPadding = false
+            contentContainer.clipToOutline = false
+            contentContainer.outlineProvider = null
+        }
+        contentContainer.invalidateOutline()
     }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
@@ -358,6 +425,27 @@ class WidgetHostFrame(
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
+        if (borderEnabled && width > 0 && height > 0) {
+            val density = resources.displayMetrics.density
+            val strokePx = (borderThicknessDp * density).coerceAtLeast(1f)
+            val halfStroke = strokePx / 2f
+            val maxRadius = minOf(width, height) / 2f
+            val outerRadiusPx = (cornerRadiusDp * density).coerceAtMost(maxRadius)
+            val strokeRadius = (outerRadiusPx - halfStroke).coerceAtLeast(0f)
+            customBorderPaint.color = borderColor
+            customBorderPaint.strokeWidth = strokePx
+            customBorderRectF.set(
+                halfStroke,
+                halfStroke,
+                width - halfStroke,
+                height - halfStroke,
+            )
+            if (strokeRadius > 0f) {
+                canvas.drawRoundRect(customBorderRectF, strokeRadius, strokeRadius, customBorderPaint)
+            } else {
+                canvas.drawRect(customBorderRectF, customBorderPaint)
+            }
+        }
         if (!isEditMode || width <= 0 || height <= 0) return
 
         rectF.set(
