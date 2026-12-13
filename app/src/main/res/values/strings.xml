@@ -181,6 +181,7 @@
     <string name="hot_corner_size_small">Small</string>
     <string name="hot_corner_size_medium">Medium</string>
     <string name="hot_corner_size_large">Large</string>
+    <string name="hot_corner_size_extra_large">Extra large</string>
     <string name="edit_home_widgets">Edit home widgets</string>
     <string name="widget_grid">Widget grid</string>
     <string name="widget_add">+ Add</string>

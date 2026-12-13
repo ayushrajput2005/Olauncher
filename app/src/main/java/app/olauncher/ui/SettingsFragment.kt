@@ -772,6 +772,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
         binding.hotCornerSizeValue.text = when (prefs.hotCornerSize) {
             Constants.HotCornerSize.SMALL -> getString(R.string.hot_corner_size_small)
             Constants.HotCornerSize.LARGE -> getString(R.string.hot_corner_size_large)
+            Constants.HotCornerSize.EXTRA_LARGE -> getString(R.string.hot_corner_size_extra_large)
             else -> getString(R.string.hot_corner_size_medium)
         }
     }
@@ -782,6 +783,7 @@ class SettingsFragment : BaseFragment(), View.OnClickListener, View.OnLongClickL
                 menu.add(Menu.NONE, Constants.HotCornerSize.SMALL, 1, R.string.hot_corner_size_small)
                 menu.add(Menu.NONE, Constants.HotCornerSize.MEDIUM, 2, R.string.hot_corner_size_medium)
                 menu.add(Menu.NONE, Constants.HotCornerSize.LARGE, 3, R.string.hot_corner_size_large)
+                menu.add(Menu.NONE, Constants.HotCornerSize.EXTRA_LARGE, 4, R.string.hot_corner_size_extra_large)
             }
         ) { item ->
             prefs.hotCornerSize = item.itemId

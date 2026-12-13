@@ -120,4 +120,17 @@ class DrawerBlurControllerTest {
             0.001f,
         )
     }
+
+    @Test
+    fun computeHomeContentAlpha_fadesOutCompletelyAsDrawerOpens() {
+        assertEquals(1f, DrawerBlurCalculator.computeHomeContentAlpha(0f), 0.001f)
+        assertEquals(0.5f, DrawerBlurCalculator.computeHomeContentAlpha(0.5f), 0.001f)
+        assertEquals(0f, DrawerBlurCalculator.computeHomeContentAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun computeHomeTranslationY_translatesUpByOnePercentMatchingOriginalSlideOutTop() {
+        assertEquals(0f, DrawerBlurCalculator.computeHomeTranslationY(0f, 2400), 0.001f)
+        assertEquals(-24f, DrawerBlurCalculator.computeHomeTranslationY(1f, 2400), 0.001f)
+    }
 }

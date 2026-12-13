@@ -146,4 +146,45 @@ class HotCornerDetectorTest {
         detector.updateZoneDimensions(widthPx = 273, heightPx = 242)
         assertEquals(HotCorner.BOTTOM_LEFT, detector.hitTest(240f, 2140f, width, height, insets))
     }
+
+    @Test
+    fun `tappableBottom excludes nav bar even if OEM reports non-zero side gesture insets`() {
+        val detector = HotCornerDetector(zoneWidthPx = 336, zoneHeightPx = 304, touchSlopPx = 84)
+        val oemThreeButtonInsets = HotCornerInsets(
+            left = 0,
+            top = 80,
+            right = 0,
+            bottom = 126,
+            gestureLeft = 42,
+            gestureRight = 42,
+            gestureBottom = 126,
+            tappableBottom = 126,
+            mandatoryBottom = 126,
+        )
+        // Strictly above 126px tappable nav bar
+        detector.onTouchDown(200f, 2100f, width, height, oemThreeButtonInsets)
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.resolveTap(210f, 2105f, width, height, oemThreeButtonInsets))
+
+        // Inside 3-button nav bar must still be rejected
+        detector.onTouchDown(200f, 2330f, width, height, oemThreeButtonInsets)
+        assertNull(detector.resolveTap(200f, 2330f, width, height, oemThreeButtonInsets))
+    }
+
+    @Test
+    fun `extra large gesture zone reaches comfortably inward and upward without invading center`() {
+        // 176x160dp @ 2.625px/dp = 462x420px
+        val detector = HotCornerDetector(zoneWidthPx = 462, zoneHeightPx = 420, touchSlopPx = 84)
+        val gestureInsets = HotCornerInsets(
+            left = 0,
+            top = 80,
+            right = 0,
+            bottom = 63,
+            gestureLeft = 63,
+            gestureRight = 63,
+            gestureBottom = 84,
+        )
+        assertEquals(HotCorner.BOTTOM_LEFT, detector.hitTest(350f, 1950f, width, height, gestureInsets))
+        assertEquals(HotCorner.BOTTOM_RIGHT, detector.hitTest(760f, 1950f, width, height, gestureInsets))
+        assertNull(detector.hitTest(540f, 2000f, width, height, gestureInsets))
+    }
 }

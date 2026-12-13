@@ -14,8 +14,9 @@ import android.view.animation.DecelerateInterpolator
 import androidx.core.view.isVisible
 
 /**
- * Pure blur calculation helpers plus runtime controller for animating background blur
- * behind the App Drawer overlay without per-frame bitmap allocations.
+ * Pure transition and blur helpers plus runtime controller that restores the original
+ * Olauncher home/widget fade-out on drawer open while animating optional background blur
+ * behind the sharp app drawer without per-frame bitmap allocations.
  */
 object DrawerBlurCalculator {
 
@@ -23,9 +24,19 @@ object DrawerBlurCalculator {
     const val MIN_RENDER_EFFECT_RADIUS_PX = 1f
     const val BLUR_SCRIM_ALPHA_WITH_EFFECT = 0.24f
     const val BLUR_SCRIM_ALPHA_FALLBACK = 0.62f
+    const val HOME_TRANSLATE_FRACTION = 0.01f
 
     fun supportsRenderEffectBlur(sdkInt: Int = Build.VERSION.SDK_INT): Boolean {
         return sdkInt >= Build.VERSION_CODES.S
+    }
+
+    fun computeHomeContentAlpha(fraction: Float): Float {
+        return (1f - fraction.coerceIn(0f, 1f))
+    }
+
+    fun computeHomeTranslationY(fraction: Float, containerHeightPx: Int): Float {
+        if (containerHeightPx <= 0) return 0f
+        return -containerHeightPx * HOME_TRANSLATE_FRACTION * fraction.coerceIn(0f, 1f)
     }
 
     fun computeBlurRadiusPx(
@@ -173,6 +184,8 @@ class DrawerBlurController(
         animator?.cancel()
         animator = null
         currentFraction = 0f
+        backgroundView.alpha = 1f
+        backgroundView.translationY = 0f
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             backgroundView.setRenderEffect(null)
             runCatching {
@@ -196,6 +209,14 @@ class DrawerBlurController(
         supportsRenderEffect: Boolean,
         maxRadiusPx: Float,
     ) {
+        val homeAlpha = DrawerBlurCalculator.computeHomeContentAlpha(fraction)
+        backgroundView.alpha = homeAlpha
+        backgroundView.translationY = if (reduceMotion) {
+            0f
+        } else {
+            DrawerBlurCalculator.computeHomeTranslationY(fraction, backgroundView.height)
+        }
+
         val radius = DrawerBlurCalculator.computeBlurRadiusPx(
             fraction = fraction,
             blurEnabled = blurEnabled,
@@ -204,7 +225,8 @@ class DrawerBlurController(
             maxRadiusPx = maxRadiusPx,
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val effect = if (radius >= DrawerBlurCalculator.MIN_RENDER_EFFECT_RADIUS_PX) {
+            // Only apply RenderEffect while the home screen is still visible in the fade.
+            val effect = if (homeAlpha > 0f && radius >= DrawerBlurCalculator.MIN_RENDER_EFFECT_RADIUS_PX) {
                 RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
             } else {
                 null

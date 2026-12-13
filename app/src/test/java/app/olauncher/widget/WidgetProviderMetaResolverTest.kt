@@ -82,8 +82,10 @@ class WidgetProviderMetaResolverTest {
         val small = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.SMALL)
         val medium = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.MEDIUM)
         val large = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.LARGE)
-        assertTrue(small.first < medium.first && medium.first < large.first)
-        assertTrue(medium.first in 96..120 && medium.second in 80..112)
-        assertTrue(large.first <= 120 && large.second <= 112)
+        val extraLarge = Constants.HotCornerSize.dimensionsDp(Constants.HotCornerSize.EXTRA_LARGE)
+        assertTrue(small.first < medium.first && medium.first < large.first && large.first < extraLarge.first)
+        assertTrue(small.second < medium.second && medium.second < large.second && large.second < extraLarge.second)
+        assertTrue(small.first >= 100 && small.second >= 92)
+        assertTrue(extraLarge.first <= 184 && extraLarge.second <= 168)
     }
 }

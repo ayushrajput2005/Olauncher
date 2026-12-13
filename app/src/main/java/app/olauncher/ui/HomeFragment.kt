@@ -141,7 +141,7 @@ class HomeFragment : BaseFragment(), View.OnClickListener, View.OnLongClickListe
         hotCornerDetector = HotCornerDetector(
             zoneWidthPx = cornerW.dpToPx(),
             zoneHeightPx = cornerH.dpToPx(),
-            touchSlopPx = maxOf(ViewConfiguration.get(requireContext()).scaledTouchSlop * 3, 24.dpToPx()),
+            touchSlopPx = maxOf(ViewConfiguration.get(requireContext()).scaledTouchSlop * 4, 32.dpToPx()),
         )
 
         setupWidgetCanvas()

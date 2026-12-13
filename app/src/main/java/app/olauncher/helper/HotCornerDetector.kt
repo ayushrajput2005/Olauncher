@@ -21,11 +21,10 @@ data class HotCornerInsets(
     val mandatoryBottom: Int = 0,
 ) {
     /**
-     * Three-button navigation reserves a solid tappable bar at the bottom without side-edge
-     * swipe gesture regions.
+     * Three-button (and two-button) navigation reserves a solid tappable bar at the bottom.
      */
     fun isThreeButtonNav(): Boolean {
-        return tappableBottom > 0 && gestureLeft == 0 && gestureRight == 0
+        return tappableBottom > 0
     }
 }
 
@@ -143,11 +142,11 @@ class HotCornerDetector(
 
         if (isThreeButton) {
             // In 3-button nav, the bottom bar is owned by Android buttons (Back/Home/Recents).
-            // Position the hitbox strictly ABOVE the navigation bar and extend slightly inward/upward
+            // Position the hitbox strictly ABOVE the navigation bar and extend inward/upward
             // so users can comfortably tap without grazing Android nav controls.
             val navBarHeight = max(insets.bottom, max(insets.tappableBottom, insets.mandatoryBottom))
             effectiveW = (zoneWidthPx * 1.15f).roundToInt()
-            effectiveH = (zoneHeightPx * 1.12f).roundToInt()
+            effectiveH = (zoneHeightPx * 1.15f).roundToInt()
             maxY = (height - navBarHeight).coerceAtLeast(0).toFloat()
             topBound = (maxY - effectiveH).coerceAtLeast(0f)
             effectiveLeftOffset = insets.left
@@ -156,8 +155,8 @@ class HotCornerDetector(
             // In gesture navigation, anchor above the bottom gesture/pill region while still allowing
             // delivered taps down to the lower edge, and shift slightly inward from edge-back strips.
             val effectiveBottom = max(insets.bottom, max(insets.gestureBottom, insets.mandatoryBottom))
-            effectiveW = zoneWidthPx
-            effectiveH = zoneHeightPx
+            effectiveW = (zoneWidthPx * 1.10f).roundToInt()
+            effectiveH = (zoneHeightPx * 1.10f).roundToInt()
             maxY = height.toFloat()
             topBound = (height - effectiveBottom - effectiveH).coerceAtLeast(0).toFloat()
             effectiveLeftOffset = max(insets.left, insets.gestureLeft / 2)

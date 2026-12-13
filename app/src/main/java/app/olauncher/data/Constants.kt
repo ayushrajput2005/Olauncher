@@ -51,11 +51,13 @@ object Constants {
         const val SMALL = 0
         const val MEDIUM = 1
         const val LARGE = 2
+        const val EXTRA_LARGE = 3
 
         fun dimensionsDp(size: Int): Pair<Int, Int> = when (size) {
-            SMALL -> 84 to 76
-            LARGE -> 120 to 112
-            else -> 104 to 92
+            SMALL -> 104 to 96
+            LARGE -> 152 to 136
+            EXTRA_LARGE -> 176 to 160
+            else -> 128 to 116
         }
     }
 
