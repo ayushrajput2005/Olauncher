@@ -1,7 +1,7 @@
-# Contributing to Olauncher
+# Contributing to BOlauncher
 
-Olauncher aims to stay minimal — a distraction-free, ad-free launcher. Not every feature
-request fits that goal; some niche features are kept hidden rather than exposed by default.
+BOlauncher aims to stay minimal — a distraction-free, ad-free launcher evolved from Olauncher. Not every feature
+request fits that goal; keep additions clean, lightweight, and aligned with the existing architecture.
 
 ## Before opening a PR
 
